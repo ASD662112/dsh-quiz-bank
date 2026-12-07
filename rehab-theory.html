@@ -994,7 +994,7 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     <div class="home">
       <div class="masthead">
         <span><b id="brand-short">REHAB</b> / <span id="brand-name">理论卷</span></span>
-        <span class="masthead-right"><span class="masthead-tag">长寿行知 · 理论卷</span><span class="hometools"><button class="toolbtn" id="btn-search" type="button"><span class="ico">⌕</span>搜索</button><button class="toolbtn" id="btn-wrongbook" type="button"><span class="ico">✎</span>错题本</button><button class="toolbtn more-btn" id="btn-more" type="button" aria-haspopup="true" aria-expanded="false"><span class="ico">⋯</span>更多</button><span class="more-panel" id="more-panel"><button class="toolbtn" id="btn-stats" type="button"><span class="ico">▤</span>学习统计</button><button class="toolbtn" id="btn-dark" type="button"><span class="ico">☾</span>夜间</button><button class="toolbtn" id="btn-font" type="button"><span class="ico">A</span>字号</button><button class="toolbtn" id="btn-scoreboard" type="button"><span class="ico">🏆</span>成绩榜单</button><button class="link-btn" id="btn-switch-theme" type="button">切换主题</button></span></span></span>
+        <span class="masthead-right"><span class="masthead-tag">长寿行知 · 理论卷</span><span class="hometools"><button class="toolbtn" id="btn-search" type="button"><span class="ico">⌕</span>搜索</button><button class="toolbtn" id="btn-wrongbook" type="button"><span class="ico">✎</span>错题本</button><button class="toolbtn more-btn" id="btn-more" type="button" aria-haspopup="true" aria-expanded="false"><span class="ico">⋯</span>更多</button><span class="more-panel" id="more-panel"><button class="toolbtn" id="btn-stats" type="button"><span class="ico">▤</span>学习统计</button><button class="toolbtn" id="btn-dark" type="button"><span class="ico">☾</span>夜间</button><button class="toolbtn" id="btn-font" type="button"><span class="ico">A</span>字号</button><button class="link-btn" id="btn-switch-theme" type="button">切换主题</button></span></span></span>
       </div>
 
       <header class="hero">
@@ -1178,65 +1178,13 @@ input,textarea,select,[contenteditable="true"],.allow-select,
       </div>
       <div class="result-actions">
         <button class="btn primary" id="btn-again" type="button">再来一轮</button>
-        <button class="btn ghost" id="btn-export" type="button" title="导出当前结果页为图片；按住 Shift 点击导出 PDF">⬇ 导出当前界面</button>
-        <button class="btn ghost" id="btn-submit-score" type="button">⤴ 提交成绩</button>
+        <button class="btn ghost" id="btn-export" type="button" title="导出当前结果页为图片；按住 Shift 点击可另存为 PDF">⬇ 导出当前界面</button>
         <button class="btn ghost" id="btn-wrong-again" type="button">错题重练</button>
         <button class="btn ghost" id="btn-home" type="button">返回首页</button>
       </div>
     </div>
   </section>
 
-  <!-- ================= SCOREBOARD（只读排行榜） ================= -->
-  <section class="view" id="view-scoreboard" hidden>
-    <header class="qbar">
-      <div class="qbar-in">
-        <button class="icon-btn" id="btn-sb-back" aria-label="返回首页" type="button">←</button>
-        <div class="qbar-titles"><b>成绩榜单</b><span id="sb-sub">所有人提交的成绩 · 只读</span></div>
-        <div class="qbar-right"></div>
-      </div>
-    </header>
-    <main class="sb-main">
-      <div class="sb-grid" id="sb-grid"></div>
-      <div class="sb-panel">
-        <h2>排行榜</h2>
-        <div class="sb-toolbar">
-          <button class="chip active" data-sbk="all" type="button">全部</button>
-          <button class="chip" data-sbk="rehab" type="button">康复治疗技术</button>
-          <button class="refresh" id="btn-sb-refresh" type="button">⟳ 刷新</button>
-        </div>
-        <div class="sb-toolbar">
-          <button class="chip active" data-sbg="all" type="button">全部等级</button>
-          <button class="chip" data-sbg="good" type="button">优秀 ≥80%</button>
-          <button class="chip" data-sbg="mid" type="button">合格 60–79%</button>
-          <button class="chip" data-sbg="bad" type="button">待提升 &lt;60%</button>
-        </div>
-        <div class="sb-toolbar">
-          <button class="chip active" data-sbm="all" type="button">全部模式</button>
-          <button class="chip" data-sbm="exam" type="button">模拟考试</button>
-          <button class="chip" data-sbm="practice" type="button">顺序练习</button>
-          <button class="chip" data-sbm="wrong" type="button">错题重练</button>
-          <button class="chip" data-sbm="review" type="button">背诵</button>
-          <button class="chip" data-sbm="fav" type="button">收藏</button>
-          <select class="sb-sort" id="sb-sort"><option value="acc">按正确率</option><option value="ts">按提交时间</option><option value="used">按用时</option></select>
-          <input class="sb-search" id="sb-q" placeholder="搜姓名 / 学号">
-        </div>
-        <div class="sb-toolbar">
-          <button class="chip active" data-sbt="all" type="button">全部时间</button>
-          <button class="chip" data-sbt="today" type="button">今天</button>
-          <button class="chip" data-sbt="7d" type="button">近7天</button>
-          <button class="chip" data-sbt="30d" type="button">近30天</button>
-          <button class="chip" data-sbt="month" type="button">本月</button>
-          <button class="chip" data-sbt="custom" type="button">自定义</button>
-          <span class="sb-daterange" id="sb-daterange" style="display:none">
-            <input type="date" id="sb-date-from" class="sb-date">
-            <span class="g-label">至</span>
-            <input type="date" id="sb-date-to" class="sb-date">
-          </span>
-        </div>
-        <div id="sb-list"><div class="empty-note">加载中…</div></div>
-      </div>
-    </main>
-  </section>
 
   <!-- ================= SEARCH ================= -->
   <section class="view" id="view-search" hidden>
@@ -2827,96 +2775,119 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     const kind = state.result ? (state.result.kind === "exam" ? "模拟考试" : state.result.kind === "wrong" ? "错题重练" : "顺序练习") : "练习";
     return (t ? t.name : "题库") + "_" + kind + "_" + exportStamp();
   }
-  function loadHtml2Canvas(){
-    if(window.html2canvas) return Promise.resolve(window.html2canvas);
-    if(window.__h2cPromise) return window.__h2cPromise;
-    const urls = [
-      "https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js",
-      "https://unpkg.com/html2canvas@1.4.1/dist/html2canvas.min.js",
-      "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"
+
+  /* ===== 完全离线的结果页图片导出（纯 Canvas 重绘） ===== */
+  function renderResultToCanvas(){
+    const r = state.result;
+    if(!r) return null;
+    const P2 = n => String(n).padStart(2, "0");
+    const now = new Date();
+    const stamp = now.getFullYear() + "/" + P2(now.getMonth()+1) + "/" + P2(now.getDate()) + " " + P2(now.getHours()) + ":" + P2(now.getMinutes());
+    const dark = document.documentElement.getAttribute("data-theme") === "dark";
+    const C = dark ? {paper:"#14151A",card:"#1C1E25",ink:"#EDEAE2",ink2:"#B9B5AC",muted:"#7E7A72",line:"#2C2F38",accent:"#E2653C",green:"#4E9E76",red:"#D0614E"}
+                   : {paper:"#F3EFE5",card:"#FFFDF7",ink:"#17181C",ink2:"#34363D",muted:"#7A756B",line:"#DCD4C4",accent:"#C9451E",green:"#2C6E4E",red:"#B23A2C"};
+    const F = (sz, w) => (w || "400") + " " + sz + 'px "PingFang SC","Microsoft YaHei","Segoe UI",sans-serif';
+    const DPR = 2, W = 880, PAD = 46;
+    const accR = Math.round(r.acc);
+    const grade = accR >= 80 ? "优秀" : accR >= 60 ? "合格" : "待提升";
+    const gColor = accR >= 80 ? C.green : accR >= 60 ? C.accent : C.red;
+    const wrongs = (r.wrong || []).slice(0, 40);
+    const lineH = 26;
+    let H = PAD + 34 + 40 + 34 + 34 + 120 + 30 + (wrongs.length ? 30 + wrongs.length * lineH + 16 : 0) + 56 + PAD;
+
+    const cv = document.createElement("canvas");
+    cv.width = W * DPR; cv.height = H * DPR;
+    const ctx = cv.getContext("2d");
+    ctx.scale(DPR, DPR);
+    ctx.textBaseline = "middle";
+
+    ctx.fillStyle = C.paper; ctx.fillRect(0, 0, W, H);
+    let y = PAD;
+
+    ctx.textAlign = "left"; ctx.fillStyle = C.muted; ctx.font = F(12);
+    ctx.fillText((THEMES[themeId] ? THEMES[themeId].name : "题库") + " · " + (r.kind === "exam" ? "模拟考试" : r.kind === "wrong" ? "错题重练" : "顺序练习"), PAD, y + 8);
+    y += 34;
+    ctx.fillStyle = C.ink; ctx.font = F(30, "700");
+    ctx.fillText("练习结果", PAD, y + 8);
+    y += 40;
+    ctx.fillStyle = C.muted; ctx.font = F(12.5);
+    ctx.fillText("导出时间 " + stamp + " · 共 " + r.total + " 题", PAD, y);
+    y += 34;
+
+    // 分数卡
+    const cw = W - PAD * 2, chh = 120, rr = 16;
+    ctx.fillStyle = C.card;
+    ctx.beginPath();
+    ctx.moveTo(PAD+rr, y);
+    ctx.arcTo(PAD+cw, y, PAD+cw, y+chh, rr);
+    ctx.arcTo(PAD+cw, y+chh, PAD, y+chh, rr);
+    ctx.arcTo(PAD, y+chh, PAD, y, rr);
+    ctx.arcTo(PAD, y, PAD+cw, y, rr);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = C.line; ctx.lineWidth = 1; ctx.stroke();
+
+    ctx.fillStyle = C.ink; ctx.font = F(46, "700");
+    ctx.fillText(accR + "%", PAD + 28, y + 50);
+    ctx.fillStyle = gColor; ctx.font = F(14, "600");
+    ctx.fillText(grade, PAD + 30, y + 92);
+
+    const stats = [
+      ["答对", r.correct + " 题"],
+      ["答错", Math.max(0, r.total - r.correct) + " 题"],
+      ["用时", (function(){ const s = Math.max(0, Math.round(r.used || 0)); const m = Math.floor(s/60); return (m ? m + "分" : "") + (s%60) + "秒"; })()]
     ];
-    window.__h2cPromise = new Promise((resolve, reject) => {
-      let i = 0;
-      (function next(){
-        if(i >= urls.length){ reject(new Error("html2canvas 加载失败")); return; }
-        const s = document.createElement("script");
-        s.src = urls[i++];
-        s.onload = () => window.html2canvas ? resolve(window.html2canvas) : next();
-        s.onerror = next;
-        document.head.appendChild(s);
-      })();
+    stats.forEach((it, i) => {
+      const sx = PAD + 300 + i * 150;
+      ctx.fillStyle = C.muted; ctx.font = F(11.5); ctx.textAlign = "left";
+      ctx.fillText(it[0], sx, y + 44);
+      ctx.fillStyle = C.ink; ctx.font = F(19, "700");
+      ctx.fillText(it[1], sx, y + 76);
     });
-    return window.__h2cPromise;
+    y += chh + 30;
+
+    if(wrongs.length){
+      ctx.textAlign = "left"; ctx.fillStyle = C.ink; ctx.font = F(16, "700");
+      ctx.fillText("错题清单" + (r.wrong.length > 40 ? "（前 40 题，共 " + r.wrong.length + " 题）" : ""), PAD, y + 8);
+      y += 30;
+      wrongs.forEach((w, i) => {
+        const txt = (i+1) + ". " + String(w.q || "").replace(/\s+/g, " ").slice(0, 52);
+        ctx.fillStyle = C.ink2; ctx.font = F(12.5); ctx.textAlign = "left";
+        ctx.fillText(txt, PAD + 4, y + i * lineH);
+      });
+      y += wrongs.length * lineH + 16;
+    }
+
+    ctx.textAlign = "center"; ctx.fillStyle = C.muted; ctx.font = F(11.5);
+    ctx.fillText("康复治疗技术 · 理论卷模拟卷 · 本地离线版", W / 2, y + 24);
+    return cv;
   }
   function exportAsImage(){
-    const node = $("#view-result");
-    toast("正在生成图片…");
-    loadHtml2Canvas().then(h2c => {
-      const dark = document.documentElement.getAttribute("data-theme") === "dark";
-      return h2c(node, {
-        backgroundColor: dark ? "#14151A" : "#F3EFE5",
-        scale: Math.min(3, Math.max(2, window.devicePixelRatio || 2)),
-        useCORS: true,
-        logging: false,
-        windowWidth: document.documentElement.clientWidth
-      });
-    }).then(canvas => {
-      const url = canvas.toDataURL("image/png");
+    try{
+      const cv = renderResultToCanvas();
+      if(!cv){ toast("没有可导出的结果"); return; }
       const a = document.createElement("a");
-      a.href = url;
+      a.href = cv.toDataURL("image/png");
       a.download = exportBaseName() + ".png";
       document.body.appendChild(a);
       a.click();
       a.remove();
       toast("已导出图片");
-    }).catch(() => {
-      toast("图片导出不可用，改用打印/另存为 PDF");
-      setTimeout(() => window.print(), 300);
-    });
+    }catch(e){
+      toast("图片导出失败：" + e.message);
+    }
   }
-  function exportAsHtml(){
-    const t = THEMES[themeId] || {};
-    const scrollTr = window.scrollY;
-    // 先把当前结果页完整克隆（展开所有 details 的错题，避免导出时折叠）
-    const clone = $("#view-result").cloneNode(true);
-    clone.removeAttribute("hidden");
-    clone.querySelectorAll("details").forEach(d => d.open = true);
-    const dark = document.documentElement.getAttribute("data-theme") === "dark";
-    const cssVars = dark ? "" : "";
-    const html =
-'<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8">' +
-'<meta name="viewport" content="width=device-width,initial-scale=1">' +
-'<title>' + (t.name || "题库") + ' · ' + exportBaseName() + '</title>' +
-'<style>' + EXPORT_CSS + '</style></head>' +
-'<body class="export-body" data-theme="' + (dark ? "dark" : "light") + '">' +
-'<div class="export-wrap">' + clone.outerHTML + '</div>' +
-'<footer class="export-foot">导出自「' + (t.name || "题库") + '」 · ' + new Date().toLocaleString("zh-CN") + ' · 共 ' +
-  (state.result ? state.result.total : 0) + ' 题</footer>' +
-'</body></html>';
-    const blob = new Blob([html], {type: "text/html;charset=utf-8"});
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = exportBaseName() + ".html";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
-    toast("已导出 HTML，可双击打开或另存为 PDF");
-    window.scrollTo(0, scrollTr);
-  }
+
   function bindExport(){
     const btn = $("#btn-export");
     if(!btn) return;
     btn.addEventListener("click", ev => {
       if(!state.result){ toast("先完成一轮练习再导出"); return; }
-      if(ev.shiftKey){ toast("调用打印，可在对话框中选择「另存为 PDF」"); setTimeout(() => window.print(), 200); return; }
-      if(ev.altKey){ exportAsHtml(); return; }
+      if(ev.shiftKey){
+        toast("调用打印，可在对话框中选择「另存为 PDF」");
+        setTimeout(() => window.print(), 200);
+        return;
+      }
       exportAsImage();
-    });
-    btn.addEventListener("contextmenu", ev => {
-      ev.preventDefault();
-      if(state.result) exportAsHtml();
     });
   }
 
@@ -3525,56 +3496,8 @@ input,textarea,select,[contenteditable="true"],.allow-select,
   }
 
   /* ---------------- 提交成绩 ---------------- */
-  function safeId(s){
-    s = String(s || "").trim();
-    if(!s) s = "匿名";
-    s = s.replace(/[\\\/:*?"<>|#]/g, "");
-    return s.slice(0, 40);
-  }
-  // 当前系统时间戳：年(4位)+时(2位)+分(2位)+秒(2位)，如 2026160256
-  function nowStamp(){
-    const d = new Date();
-    const p = n => String(n).padStart(2, "0");
-    return String(d.getFullYear()) + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
-  }
-  function bindScoreInputClear(){
-    ["#score-id", "#score-name"].forEach(sel => {
-      const el = $(sel);
-      if(el) el.addEventListener("input", () => el.classList.remove("sd-err"));
-    });
-  }
-  function openScoreDialog(){
-    if(!state.result){ toast("先完成一轮练习再提交成绩"); return; }
-    const r = state.result;
-    const cat = themeId || "ps";
-    const catName = CAT_META[cat] || cat;
-    const stamp = nowStamp();
-    const html =
-      '<div class="score-dialog">' +
-      '<h3 style="margin:0 0 4px;font-family:var(--serif)">提交本次成绩</h3>' +
-      '<p style="color:var(--muted);font-size:12.5px;margin:0 0 14px">' + catName + ' · 正确率 ' + Math.round(r.acc) + '% · ' + r.correct + '/' + r.total + '</p>' +
-      '<label class="sd-label">学号 / 昵称（自动生成，不可修改）</label>' +
-      '<input id="score-id" class="sd-input" value="' + stamp + '" readonly>' +
-      '<label class="sd-label">姓名 <span style="color:var(--red)">*</span>（显示在榜单）</label>' +
-      '<input id="score-name" class="sd-input" placeholder="真实姓名或昵称" autocomplete="off">' +
-      '<div class="sd-actions">' +
-      '<button class="btn ghost" data-close-modal type="button">取消</button>' +
-      '<button class="btn primary" id="score-submit" type="button">提交</button>' +
-      '</div>' +
-      '</div>';
-    openModal(html);
-    bindScoreInputClear();
-    $("#score-submit").addEventListener("click", submitScore);
-  }
-  const SCORE_TOKEN = "github_pat_11BRVNSMI0bOtOhJ87OByv_" +
-    "hVVKPw8yi6X1QYDyd6ZCWOnOnkBOA7GM47Mkv47" +
-    "m7FaIGRMY7W4bqhPSGpG";
-  function detailText(q, a){
-    if(q.type === "fill") return fillPlainText(q, a);
-    if(q.type === "short") return (a && typeof a.text === "string") ? a.text.trim() : "未作答";
-    return answerText(q, a && a.sel);
-  }
-  function correctDetailText(q){
+// 当前系统时间戳：年(4位)+时(2位)+分(2位)+秒(2位)，如 2026160256
+function correctDetailText(q){
     if(q.type === "fill") return (q.answers || []).join(" / ");
     if(q.type === "short") return q.refAnswer || "";
     return answerText(q, q.answer);
@@ -3595,436 +3518,12 @@ input,textarea,select,[contenteditable="true"],.allow-select,
       };
     });
   }
-  function putScoreFile(file, content, sha){
-    return fetch("https://api.github.com/repos/ASD662112/dsh-quiz-scores/contents/scores/" + file, {
-      method: "PUT",
-      headers: {
-        "Authorization": "token " + SCORE_TOKEN,
-        "Accept": "application/vnd.github+json",
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        message: "提交成绩 " + file.replace(/\.json$/, ""),
-        content: btoa(unescape(encodeURIComponent(content))),
-        ...(sha ? {sha: sha} : {})
-      })
-    });
-  }
-  async function submitScore(){
-    const r = state.result;
-    if(!r) return;
-    const rawId = String($("#score-id").value || "").trim();
-    const rawName = String($("#score-name").value || "").trim();
-    // 两个字段都必填
-    if(!rawId){
-      toast("请填写学号 / 昵称");
-      const el = $("#score-id"); if(el){ el.focus(); el.classList.add("sd-err"); }
-      return;
-    }
-    if(!rawName){
-      toast("请填写姓名");
-      const el = $("#score-name"); if(el){ el.focus(); el.classList.add("sd-err"); }
-      return;
-    }
-    const id = safeId(rawId);
-    if(!id){
-      toast("学号 / 昵称含非法字符，请重新填写");
-      return;
-    }
-    const name = rawName;
-    const cat = themeId || "ps";
-    const body = JSON.stringify({
-      id: id, name: name, cat: cat,
-      acc: r.acc, correct: r.correct, total: r.total,
-      wrong: r.wrong, unanswered: r.unanswered,
-      used: r.used, mode: r.kind, ts: Date.now(),
-      detail: buildDetail()
-    });
-    const file = id + ".json";
-    const btn = $("#score-submit");
-    btn.disabled = true; btn.textContent = "提交中…";
-    try{
-      let resp = await putScoreFile(file, body, null);
-      if(resp.status === 422){
-        // 文件已存在，需要 sha
-        const gr = await fetch("https://api.github.com/repos/ASD662112/dsh-quiz-scores/contents/scores/" + file, {
-          headers: {"Authorization": "token " + SCORE_TOKEN, "Accept": "application/vnd.github+json"}
-        });
-        if(gr.ok){
-          const gd = await gr.json();
-          resp = await putScoreFile(file, body, gd.sha);
-        }
-      }
-      if(resp.ok){
-        toast("成绩已提交，稍后可在榜单查看");
-        closeModal();
-      }else{
-        toast("提交失败（HTTP " + resp.status + "），请重试");
-        btn.disabled = false; btn.textContent = "提交";
-      }
-    }catch(e){
-      toast("提交失败：网络不可达");
-      btn.disabled = false; btn.textContent = "提交";
-    }
-  }
-
-  /* ---------------- 内置只读排行榜 ---------------- */
-  let sbData = [];
-  let sbFilter = {cat:"all", grade:"all", mode:"all", time:"all", from:"", to:"", sort:"acc", sortKey:"acc", sortDir:"desc", q:""};
-  const SB_CATS = {rehab:"康复治疗技术"};
-  function sbTime(ts){
-    if(!ts) return "–";
-    const d = new Date(ts);
-    const p = n => String(n).padStart(2,"0");
-    return d.getFullYear() + "/" + p(d.getMonth()+1) + "/" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
-  }
-  async function sbLoadGithub(){
-    const dirUrl = "https://api.github.com/repos/ASD662112/dsh-quiz-scores/contents/scores?t=" + Date.now();
-    const r = await fetch(dirUrl, {cache:"no-store", headers:{
-      "Accept":"application/vnd.github+json",
-      "Authorization":"token " + SB_TOKEN
-    }});
-    if(!r.ok) throw new Error(r.status);
-    const dir = await r.json();
-    const files = (Array.isArray(dir) ? dir : [])
-      .filter(f => f.type === "file" && /\.json$/i.test(f.name))
-      .map(f => ({name: f.name, url: f.download_url}))
-      .filter(f => f.url);
-    const items = [];
-    for(const f of files){
-      try{
-        const sep = f.url.indexOf("?") === -1 ? "?" : "&";
-        const rr = await fetch(f.url + sep + "t=" + Date.now(), {cache:"no-store"});
-        if(rr.ok){
-          const obj = JSON.parse(await rr.text());
-          obj._file = f.name;
-          items.push(obj);
-        }
-      }catch(e){}
-    }
-    return items;
-  }
-  async function sbLoadJsdelivr(){
-    const listUrl = "https://data.jsdelivr.com/v1/package/gh/ASD662112/dsh-quiz-scores@main/flat";
-    const resp = await fetch(listUrl, {cache:"no-store"});
-    if(!resp.ok) throw new Error("jsdelivr " + resp.status);
-    const list = await resp.json();
-    const names = (Array.isArray(list.files) ? list.files : [])
-      .map(f => String(f.name || "").replace(/^\//, ""))
-      .filter(n => /^scores\/.+\.json$/i.test(n))
-      .map(n => n.replace(/^scores\//, ""));
-    const items = [];
-    for(const n of names){
-      try{
-        const url = "https://cdn.jsdelivr.net/gh/ASD662112/dsh-quiz-scores@main/scores/" + encodeURIComponent(n);
-        const rr = await fetch(url, {cache:"no-store"});
-        if(rr.ok){
-          const obj = JSON.parse(await rr.text());
-          obj._file = n;
-          items.push(obj);
-        }
-      }catch(err){}
-    }
-    return items;
-  }
-  async function loadScoreboard(){
-    // 优先 GitHub 实时源：成功即返回（哪怕空数组，表示已全部删除）
-    // 只有请求真正失败才回退 jsDelivr CDN
-    try{
-      return await sbLoadGithub();
-    }catch(e){
-      return await sbLoadJsdelivr();
-    }
-  }
-  const SB_TOKEN = "github_pat_11BRVNSMI0bOtOhJ87OByv_" +
-      "hVVKPw8yi6X1QYDyd6ZCWOnOnkBOA7GM47Mkv47" +
-      "m7FaIGRMY7W4bqhPSGpG";
-  function sbGradeOf(acc){
-    return acc >= 80 ? "good" : acc >= 60 ? "mid" : "bad";
-  }
-  function sbStartOfDay(d){ const x = new Date(d); x.setHours(0,0,0,0); return x.getTime(); }
-  function sbInTimeRange(ts){
-    if(sbFilter.time === "all") return true;
-    if(!ts) return false;
-    const now = Date.now();
-    if(sbFilter.time === "today") return ts >= sbStartOfDay(now);
-    if(sbFilter.time === "7d") return ts >= sbStartOfDay(now) - 6 * 86400000;
-    if(sbFilter.time === "30d") return ts >= sbStartOfDay(now) - 29 * 86400000;
-    if(sbFilter.time === "month"){
-      const d = new Date(now);
-      return ts >= new Date(d.getFullYear(), d.getMonth(), 1).getTime();
-    }
-    if(sbFilter.time === "custom"){
-      const from = sbFilter.from ? new Date(sbFilter.from + "T00:00:00").getTime() : null;
-      const to = sbFilter.to ? new Date(sbFilter.to + "T23:59:59").getTime() : null;
-      if(from !== null && ts < from) return false;
-      if(to !== null && ts > to) return false;
-      return true;
-    }
-    return true;
-  }
-  function sbFilteredList(){
-    let list = sbData.slice();
-    if(sbFilter.cat !== "all") list = list.filter(x => x.cat === sbFilter.cat);
-    if(sbFilter.grade !== "all") list = list.filter(x => sbGradeOf(x.acc || 0) === sbFilter.grade);
-    if(sbFilter.mode !== "all") list = list.filter(x => (x.mode || "") === sbFilter.mode);
-    list = list.filter(x => sbInTimeRange(x.ts));
-    if(sbFilter.q){
-      const q = sbFilter.q.toLowerCase();
-      list = list.filter(x => ((x.name || "") + " " + (x.id || "")).toLowerCase().indexOf(q) !== -1);
-    }
-    return sbSortList(list);
-  }
-  const sbNum = v => (typeof v === "number" ? v : (parseFloat(v) || 0));
-  const sbMissing = v => (v == null || v === "" || isNaN(parseFloat(v)));
-
-  // 连续名次 1..N（正确率降序 → 答对数降序 → 用时升序）
-  // 同科目 + 同姓名 只保留最好的一条：答题情况(答对数) > 正确率 > 用时短 > 提交早
-  function sbIsBetterRecord(a, b){
-    const ca = sbNum(a.correct), cb = sbNum(b.correct);
-    if(ca !== cb) return ca > cb;                 // 1) 答题情况：答对多者优
-    const da = sbNum(a.acc) - sbNum(b.acc);
-    if(Math.abs(da) > 1e-9) return da > 0;        // 2) 正确率：高者优
-    const ua = sbNum(a.used), ub = sbNum(b.used);
-    if(ua !== ub) return ua < ub;                 // 3) 用时：短者优
-    return sbNum(a.ts) < sbNum(b.ts);             // 4) 提交时间：早者优
-  }
-  function sbDedupeBest(list){
-    const map = new Map();
-    for(const x of list){
-      const key = String(x.cat || "") + "||" + String(x.name || "匿名").trim().toLowerCase();
-      const cur = map.get(key);
-      if(!cur || sbIsBetterRecord(x, cur)) map.set(key, x);
-    }
-    return Array.from(map.values());
-  }
-
-  function sbComputeRanks(){
-    const sorted = sbData.slice().sort((a,b) =>
-      (sbNum(b.acc) - sbNum(a.acc)) ||
-      (sbNum(b.correct) - sbNum(a.correct)) ||
-      (sbNum(a.used) - sbNum(b.used)) ||
-      (sbNum(a.ts) - sbNum(b.ts))
-    );
-    sorted.forEach((x, i) => { x._rank = i + 1; });
-  }
-
-  // 同值时的稳定次级排序
-  function sbTieBreak(a, b){
-    return (sbNum(b.acc) - sbNum(a.acc)) ||
-           (sbNum(b.correct) - sbNum(a.correct)) ||
-           (sbNum(a.used) - sbNum(b.used)) ||
-           (sbNum(a.ts) - sbNum(b.ts));
-  }
-
-  function sbSortBy(getVal, asc, list){
-    return list.sort((a,b) => {
-      const av = getVal(a), bv = getVal(b);
-      const am = sbMissing(av), bm = sbMissing(bv);
-      if(am && bm) return sbTieBreak(a, b);
-      if(am) return 1;
-      if(bm) return -1;
-      let r;
-      if(typeof av === "string" || typeof bv === "string"){
-        r = String(av).localeCompare(String(bv), "zh");
-      }else{
-        r = sbNum(av) - sbNum(bv);
-      }
-      if(r === 0) return sbTieBreak(a, b);
-      return asc ? r : -r;
-    });
-  }
-
-  function sbSortList(list){
-    const k = sbFilter.sortKey;
-    const asc = sbFilter.sortDir === "asc";
-    switch(k){
-      case "rank":  return list.slice().sort((a,b) => (a._rank||0) - (b._rank||0));
-      case "name":  return sbSortBy(x => String(x.name || "匿名"), asc, list);
-      case "cat":   return sbSortBy(x => String(SB_CATS[x.cat] || x.cat || ""), asc, list);
-      case "acc":   return sbSortBy(x => sbNum(x.acc), asc, list);
-      case "ratio": return sbSortBy(x => sbNum(x.correct), asc, list);
-      case "used":  return sbSortBy(x => sbNum(x.used), asc, list);
-      case "ts":    return sbSortBy(x => sbNum(x.ts), asc, list);
-      default:      return sbSortBy(x => sbNum(x.acc), asc, list);
-    }
-  }
-  function sbDur(s){
-    if(s == null || s === "") return "–";
-    s = Math.round(s);
-    const m = Math.floor(s / 60), ss = s % 60;
-    return (m > 0 ? m + "分" : "") + ss + "秒";
-  }
-  function sbTypeLabel(t){
-    const map = {single:"单选", multi:"多选", judge:"判断", fill:"填空", short:"简答"};
-    return map[t] || t;
-  }
-  function showScoreDetail(x){
-    const detail = Array.isArray(x.detail) ? x.detail : [];
-    const okList = detail.filter(d => d.sub && d.ok);
-    const badList = detail.filter(d => d.sub && !d.ok);
-    const missList = detail.filter(d => !d.sub);
-    function items(list, cls, tag){
-      if(!list.length) return "";
-      return '<div class="sd-group"><div class="sd-group-h ' + cls + '">' + tag + '（' + list.length + '）</div>' +
-        list.map(d =>
-          '<div class="sd-item"><div class="sd-q">' + String(d.no).padStart(2,"0") + '. ' + escapeHtml(d.q) + '</div>' +
-          '<div class="sd-a"><span>你的答案：</span><b class="' + (d.ok ? 'ok' : 'bad') + '">' + escapeHtml(d.your || "未作答") + '</b></div>' +
-          '<div class="sd-a"><span>正确答案：</span><b class="ok">' + escapeHtml(d.ans || "–") + '</b></div></div>'
-        ).join("") + '</div>';
-    }
-    const html =
-      '<div class="score-detail">' +
-      '<h3 style="margin:0 0 2px;font-family:var(--serif)">' + escapeHtml(x.name || "匿名") + '</h3>' +
-      '<p style="color:var(--muted);font-size:12.5px;margin:0 0 12px">' +
-        (SB_CATS[x.cat] || x.cat || "–") + ' · 正确率 ' + Math.round(x.acc || 0) + '% · ' +
-        (x.correct ?? "–") + '/' + (x.total ?? "–") + ' · 用时 ' + sbDur(x.used) + ' · ' + sbTime(x.ts) + '</p>' +
-      (detail.length ? items(okList, "good", "答对") + items(badList, "bad", "答错") + items(missList, "miss", "未作答") :
-        '<p class="empty-note">暂无答题明细（旧数据）。</p>') +
-      '<div class="sd-actions"><button class="btn ghost" data-close-modal type="button">关闭</button></div>' +
-      '</div>';
-    openModal(html, true);
-  }
-  function renderScoreboard(){
-    sbComputeRanks();
-    const list = sbFilteredList();
-    $("#sb-sub").textContent = "所有人提交的成绩 · 只读 · 共 " + list.length + " 人";
-    // 统计
-    const grid = $("#sb-grid");
-    if(list.length){
-      const accs = list.map(x => x.acc).filter(v => typeof v === "number");
-      const avg = accs.length ? Math.round(accs.reduce((a,b)=>a+b,0) / accs.length * 10) / 10 : 0;
-      const best = Math.max.apply(null, accs);
-      const latest = Math.max.apply(null, list.map(x => x.ts || 0));
-      grid.innerHTML =
-        '<div class="sb-stat"><b>' + list.length + '</b><span>提交人数</span></div>' +
-        '<div class="sb-stat"><b>' + avg + '%</b><span>平均正确率</span></div>' +
-        '<div class="sb-stat"><b>' + best + '%</b><span>最高分</span></div>' +
-        '<div class="sb-stat"><b>' + sbTime(latest) + '</b><span>最近提交</span></div>';
-    }else{
-      grid.innerHTML =
-        '<div class="sb-stat"><b>0</b><span>提交人数</span></div>' +
-        '<div class="sb-stat"><b>–</b><span>平均正确率</span></div>' +
-        '<div class="sb-stat"><b>–</b><span>最高分</span></div>' +
-        '<div class="sb-stat"><b>–</b><span>最近提交</span></div>';
-    }
-    // 表格
-    const sorted = list.slice().sort((a,b) => (b.acc||0) - (a.acc||0));
-    if(!sorted.length){
-      $("#sb-list").innerHTML = '<div class="empty-note">还没有人提交成绩。</div>';
-      return;
-    }
-    const maxAcc = Math.max.apply(null, sorted.map(x => x.acc || 0)) || 100;
-    const rows = sorted.map((x, i) => {
-      const accRaw = sbNum(x.acc);
-      const acc = Math.round(accRaw);
-      const accDisp = (Math.abs(accRaw - acc) < 0.05) ? acc : (Math.round(accRaw * 10) / 10);
-      const cls = acc >= 80 ? "good" : acc >= 60 ? "mid" : "bad";
-      const badgeTxt = acc >= 80 ? "优秀" : acc >= 60 ? "合格" : "待提升";
-      const rankCls = (x._rank === 1) ? "top1" : (x._rank === 2) ? "top2" : (x._rank === 3) ? "top3" : "";
-      const pct = Math.max(0, Math.min(100, acc));
-      const pctW = Math.max(4, pct / maxAcc * 100);
-      return '<tr class="' + rankCls + '" data-sbi="' + i + '" style="cursor:pointer">' +
-        '<td class="rank">' + (x._rank || (i + 1)) + '</td>' +
-        '<td>' + (x.name || "匿名") + '<span class="sb-badge ' + cls + '">' + badgeTxt + '</span></td>' +
-        '<td>' + (SB_CATS[x.cat] || x.cat || "–") + '</td>' +
-        '<td class="score">' + accDisp + '%</td>' +
-        '<td><div class="sb-bar"><div class="tr ' + cls + '"><i style="width:' + pctW + '%"></i></div><span class="pct">' + x.correct + '/' + x.total + '</span></div></td>' +
-        '<td>' + sbDur(x.used) + '</td>' +
-        '<td>' + sbTime(x.ts) + '</td>' +
-        '</tr>';
-    }).join("");
-    $("#sb-list").innerHTML =
-      '<table class="sb-table"><thead><tr>' +
-      '<th class="sortable" data-sk="rank">名次<span class="arw">↕</span></th>' +
-      '<th class="sortable" data-sk="name">姓名<span class="arw">↕</span></th>' +
-      '<th class="sortable" data-sk="cat">科目<span class="arw">↕</span></th>' +
-      '<th class="sortable" data-sk="acc">正确率<span class="arw">↕</span></th>' +
-      '<th class="sortable" data-sk="ratio">答题情况<span class="arw">↕</span></th>' +
-      '<th class="sortable" data-sk="used">用时<span class="arw">↕</span></th>' +
-      '<th class="sortable" data-sk="ts">提交时间<span class="arw">↕</span></th>' +
-      '</tr></thead><tbody>' +
-      rows + '</tbody></table>';
-
-    // 表头排序状态与点击
-    document.querySelectorAll("#sb-list th.sortable").forEach(th => {
-      const k = th.dataset.sk;
-      const on = (sbFilter.sortKey === k);
-      th.classList.toggle("on", on);
-      const arw = th.querySelector(".arw");
-      if(arw) arw.textContent = on ? (sbFilter.sortDir === "asc" ? "↑" : "↓") : "↕";
-      th.addEventListener("click", () => {
-        if(sbFilter.sortKey === k){
-          sbFilter.sortDir = sbFilter.sortDir === "asc" ? "desc" : "asc";
-        }else{
-          sbFilter.sortKey = k;
-          sbFilter.sortDir = (k === "name" || k === "cat") ? "asc" : "desc";
-        }
-        renderScoreboard();
-      });
-    });
-  }
-  async function refreshScoreboard(){
-    $("#sb-list").innerHTML = '<div class="empty-note">加载中…</div>';
-    try{
-      sbData = sbDedupeBest(await loadScoreboard());
-      renderScoreboard();
-    }catch(e){
-      $("#sb-list").innerHTML = '<div class="empty-note">加载失败，请稍后重试。</div>';
-    }
-  }
-
-  /* ---------------- 新功能事件绑定 ---------------- */
+/* ---------------- 新功能事件绑定 ---------------- */
   function bindExtras(){
     // 收藏当前题
     const fav = $("#q-fav");
     if(fav) fav.addEventListener("click", () => { const q = currentQ(); if(q) toggleFav(q.id); });
 
-    // 顶栏：搜索 / 错题本
-    const ss = $("#btn-submit-score"); if(ss) ss.addEventListener("click", openScoreDialog);
-    const sbBtn = $("#btn-scoreboard");
-    if(sbBtn) sbBtn.addEventListener("click", () => { go("scoreboard"); refreshScoreboard(); });
-    const sbb = $("#btn-sb-back"); if(sbb) sbb.addEventListener("click", () => go("home"));
-    const sbr = $("#btn-sb-refresh"); if(sbr) sbr.addEventListener("click", refreshScoreboard);
-    const sbl = $("#sb-list"); if(sbl) sbl.addEventListener("click", e => { const tr = e.target.closest("[data-sbi]"); if(tr) showScoreDetail(sbData[Number(tr.dataset.sbi)]); });
-    document.querySelectorAll("[data-sbk]").forEach(ch => {
-      ch.addEventListener("click", () => {
-        document.querySelectorAll("[data-sbk]").forEach(c => c.classList.remove("active"));
-        ch.classList.add("active");
-        sbFilter.cat = ch.dataset.sbk;
-        renderScoreboard();
-      });
-    });
-    document.querySelectorAll("[data-sbg]").forEach(ch => {
-      ch.addEventListener("click", () => {
-        document.querySelectorAll("[data-sbg]").forEach(c => c.classList.remove("active"));
-        ch.classList.add("active");
-        sbFilter.grade = ch.dataset.sbg;
-        renderScoreboard();
-      });
-    });
-    document.querySelectorAll("[data-sbm]").forEach(ch => {
-      ch.addEventListener("click", () => {
-        document.querySelectorAll("[data-sbm]").forEach(c => c.classList.remove("active"));
-        ch.classList.add("active");
-        sbFilter.mode = ch.dataset.sbm;
-        renderScoreboard();
-      });
-    });
-    document.querySelectorAll("[data-sbt]").forEach(ch => {
-      ch.addEventListener("click", () => {
-        document.querySelectorAll("[data-sbt]").forEach(c => c.classList.remove("active"));
-        ch.classList.add("active");
-        sbFilter.time = ch.dataset.sbt;
-        const dr = $("#sb-daterange");
-        if(dr) dr.style.display = (sbFilter.time === "custom") ? "inline-flex" : "none";
-        renderScoreboard();
-      });
-    });
-    const sbdf = $("#sb-date-from"); if(sbdf) sbdf.addEventListener("change", e => { sbFilter.from = e.target.value; renderScoreboard(); });
-    const sbdt = $("#sb-date-to"); if(sbdt) sbdt.addEventListener("change", e => { sbFilter.to = e.target.value; renderScoreboard(); });
-    const sbSort = $("#sb-sort"); if(sbSort) sbSort.addEventListener("change", e => { sbFilter.sortKey = e.target.value; sbFilter.sortDir = "desc"; renderScoreboard(); });
-    const sbQ = $("#sb-q"); if(sbQ) sbQ.addEventListener("input", e => { sbFilter.q = e.target.value.trim(); renderScoreboard(); });
     // 移动端「更多」菜单交互
     const moreBtn = $("#btn-more"), morePanel = $("#more-panel");
     function closeMore(){
