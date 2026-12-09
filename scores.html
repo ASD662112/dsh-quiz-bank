@@ -691,14 +691,39 @@ input,textarea,select,[contenteditable="true"],.allow-select,
       const raw = localStorage.getItem(CACHE_KEY);
       if(!raw) return null;
       const o = JSON.parse(raw);
-      if(o && Array.isArray(o.list) && o.list.length) return o;
+      if(!o || !Array.isArray(o.list) || !o.list.length) return null;
+      // 缓存条目过少时不可信（多为"交卷即本地可见"写入的单条），
+      // 直接走网络加载，避免误显示成"榜单只有 1 人"
+      if(o.list.length < 3 && !o.warm) return null;
+      return o;
     }catch(e){}
     return null;
   }
-  function writeCache(list){
-    try{ localStorage.setItem(CACHE_KEY, JSON.stringify({ts: Date.now(), list: list})); }catch(e){}
-  }
 
+  /* 合并写入：服务器数据为准，但保留本地独有的、且比服务器新的条目
+     （避免聚合更新失败/延迟时，自己的成绩被服务器快照冲掉） */
+  function writeCache(fresh){
+    try{
+      const old = readCache();
+      const freshList = Array.isArray(fresh) ? fresh.slice() : [];
+      const keyOf = x => String(x && (x._file || x.id || "")) + "|" + String(x && (x.name || ""));
+      const have = new Set(freshList.map(keyOf));
+      if(old && Array.isArray(old.list)){
+        old.list.forEach(x => {
+          if(!x) return;
+          const k = keyOf(x);
+          if(have.has(k)) return;
+          // 本地有、服务器没有：仅当是最近 10 分钟内提交的才保留
+          const age = Date.now() - (x.ts || 0);
+          if(age >= 0 && age < 10 * 60 * 1000){
+            freshList.push(x);
+            have.add(k);
+          }
+        });
+      }
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ts: Date.now(), list: freshList}));
+    }catch(e){}
+  }
   async function refresh(){
     const cache = readCache();
     if(cache){
