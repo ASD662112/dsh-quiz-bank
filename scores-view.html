@@ -68,6 +68,7 @@ td.score{font-weight:700;font-family:"Songti SC",serif;font-size:17px}
 .stat{background:var(--paper-3);border:1px solid var(--line-2);border-radius:12px;padding:14px 16px}
 .stat b{display:block;font-family:"Songti SC",serif;font-size:26px;line-height:1.1}
 .stat span{font-size:12px;color:var(--muted)}
+.cache-tip{margin:0 0 10px;font-size:12px;color:var(--muted);text-align:center}
 .foot{text-align:center;color:var(--muted);font-size:12px;margin-top:34px}
 .foot a{color:var(--accent);text-decoration:none}
 .loading{text-align:center;color:var(--muted);padding:50px 0;font-size:14px}
@@ -130,6 +131,7 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     <div class="stat"><b id="st-best">–</b><span>最高分</span></div>
     <div class="stat"><b id="st-latest">–</b><span>最近提交</span></div>
   </div>
+  <p class="cache-tip" id="cache-tip" hidden></p>
 
   <div class="panel">
     <h2>排行榜</h2>
@@ -343,7 +345,26 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     return sortList(list);
   }
 
-  function showDetail(x){
+  async function ensureDetail(x){
+    if(Array.isArray(x.detail) && x.detail.length) return x;
+    const fn = x._file || (x.id ? String(x.id) + ".json" : "");
+    if(!fn) return x;
+    try{
+      const url = "https://api.github.com/repos/" + SCORES_OWNER + "/" + SCORES_REPO + "/contents/scores/" + encodeURIComponent(fn);
+      const r = await fetch(url + "?t=" + Date.now(), {cache:"no-store", headers:{
+        "Accept":"application/vnd.github+json",
+        "Authorization":"token " + SCORE_TOKEN
+      }});
+      if(!r.ok) return x;
+      const j = await r.json();
+      const txt = decodeURIComponent(escape(atob(String(j.content || "").replace(/\s/g, ""))));
+      const obj = JSON.parse(txt);
+      if(obj && Array.isArray(obj.detail)) x.detail = obj.detail;
+    }catch(e){}
+    return x;
+  }
+  async function showDetail(x){
+    await ensureDetail(x);
     const detail = Array.isArray(x.detail) ? x.detail : [];
     const okList = detail.filter(d => d.sub && d.ok);
     const badList = detail.filter(d => d.sub && !d.ok);
@@ -371,6 +392,23 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     $("#modal").classList.add("show");
   }
 
+
+  /* 限流并发池：避免串行等待，同时不触发 GitHub 二级限流 */
+  async function poolAll(items, worker, limit){
+    const out = new Array(items.length);
+    let next = 0;
+    const n = Math.max(1, Math.min(limit || 6, items.length || 1));
+    await Promise.all(Array.from({length: n}, async () => {
+      while(true){
+        const i = next++;
+        if(i >= items.length) return;
+        try{ out[i] = await worker(items[i], i); }
+        catch(e){ out[i] = null; }
+      }
+    }));
+    return out;
+  }
+
   async function loadScores(){
     // 优先 GitHub 实时源：成功即返回（哪怕空数组，表示已全部删除）
     // 只有请求真正失败才回退 jsDelivr CDN
@@ -381,7 +419,28 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     }
   }
 
+  const AGG_URL = "https://api.github.com/repos/" + SCORES_OWNER + "/" + SCORES_REPO + "/contents/scores/_all.json";
+
+  // 方案 2+3：优先读聚合摘要（1 次请求、约 5 KB），失败才回退逐文件
+  async function loadAggregate(){
+    const r = await fetch(AGG_URL + "?t=" + Date.now(), {cache:"no-store", headers:{
+      "Accept":"application/vnd.github+json",
+      "Authorization":"token " + SCORE_TOKEN
+    }});
+    if(!r.ok) throw new Error("agg " + r.status);
+    const j = await r.json();
+    const txt = decodeURIComponent(escape(atob(String(j.content || "").replace(/\s/g, ""))));
+    const arr = JSON.parse(txt);
+    if(!Array.isArray(arr)) throw new Error("agg not array");
+    return arr;
+  }
+
   async function loadFromGithub(){
+    try{
+      return await loadAggregate();
+    }catch(e){
+      /* 聚合文件不可用（未生成/被删）时回退到逐文件并发加载 */
+    }
     const dirUrl = "https://api.github.com/repos/" + SCORES_OWNER + "/" + SCORES_REPO + "/contents/scores?t=" + Date.now();
     const dirResp = await fetch(dirUrl, {cache:"no-store", headers:{
       "Accept":"application/vnd.github+json",
@@ -390,22 +449,19 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     if(!dirResp.ok) throw new Error("dir " + dirResp.status);
     const dir = await dirResp.json();
     const files = (Array.isArray(dir) ? dir : [])
-      .filter(f => f.type === "file" && /\.json$/i.test(f.name))
+      .filter(f => f.type === "file" && /\.json$/i.test(f.name) && f.name.charAt(0) !== "_")
       .map(f => f.download_url)
       .filter(Boolean);
-    const items = [];
-    for(const url of files){
-      try{
-        const sep = url.indexOf("?") === -1 ? "?" : "&";
-        const rr = await fetch(url + sep + "t=" + Date.now(), {cache:"no-store"});
-        if(rr.ok){
-          const obj = JSON.parse(await rr.text());
-          obj._file = decodeURIComponent(url.split("/").pop().split("?")[0]);
-          items.push(obj);
-        }
-      }catch(e){}
-    }
-    return items;
+    // 方案 1：并发 6 路加载，替代原来的串行 for-await
+    const got = await poolAll(files, async url => {
+      const sep = url.indexOf("?") === -1 ? "?" : "&";
+      const rr = await fetch(url + sep + "t=" + Date.now(), {cache:"no-store"});
+      if(!rr.ok) return null;
+      const obj = JSON.parse(await rr.text());
+      obj._file = decodeURIComponent(url.split("/").pop().split("?")[0]);
+      return obj;
+    }, 6);
+    return got.filter(Boolean);
   }
 
   async function loadFromJsdelivr(){
@@ -517,13 +573,50 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     });
   }
 
-  async function refresh(){
-    $("#rank-list").innerHTML = '<div class="loading">加载中…</div>';
+  const CACHE_KEY = "dsh-scores-cache-v1";
+
+  function readCache(){
     try{
-      all = dedupeBest(await loadScores());
+      const raw = localStorage.getItem(CACHE_KEY);
+      if(!raw) return null;
+      const o = JSON.parse(raw);
+      if(o && Array.isArray(o.list) && o.list.length) return o;
+    }catch(e){}
+    return null;
+  }
+  function writeCache(list){
+    try{ localStorage.setItem(CACHE_KEY, JSON.stringify({ts: Date.now(), list: list})); }catch(e){}
+  }
+
+  async function refresh(){
+    // 方案 4：先渲染本地缓存，做到"打开秒显"
+    const cache = readCache();
+    if(cache){
+      all = dedupeBest(cache.list);
       render();
+      const age = Math.round((Date.now() - cache.ts) / 1000);
+      const tip = $("#cache-tip");
+      if(tip){
+        tip.hidden = false;
+        tip.textContent = "显示的是 " + (age < 60 ? "刚刚" : age < 3600 ? Math.round(age/60) + " 分钟前" : Math.round(age/3600) + " 小时前") + " 的缓存，正在更新…";
+      }
+    }else{
+      $("#rank-list").innerHTML = '<div class="loading">加载中…</div>';
+    }
+    try{
+      const fresh = await loadScores();
+      all = dedupeBest(fresh);
+      writeCache(fresh);
+      render();
+      const tip = $("#cache-tip");
+      if(tip) tip.hidden = true;
     }catch(e){
-      $("#rank-list").innerHTML = '<div class="empty">加载失败，请稍后重试。</div>';
+      if(!cache){
+        $("#rank-list").innerHTML = '<div class="empty">加载失败，请稍后重试。</div>';
+      }else{
+        const tip = $("#cache-tip");
+        if(tip){ tip.hidden = false; tip.textContent = "网络不可用，显示的是本地缓存"; }
+      }
     }
   }
 
