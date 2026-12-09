@@ -3567,22 +3567,45 @@ input,textarea,select,[contenteditable="true"],.allow-select,
       slim._file = entry._file;
       list.push(slim);
       list.sort((a, b) => (b.ts || 0) - (a.ts || 0));
-      // 3) 写回
-      const body = {
-        message: "更新成绩聚合摘要 " + entry.id,
-        content: utf8ToB64(JSON.stringify(list))
-      };
-      if(sha) body.sha = sha;
-      await fetch(AGG_PATH, {
-        method: "PUT",
-        headers: {
-          "Authorization": "token " + SCORE_TOKEN,
-          "Accept": "application/vnd.github+json",
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify(body)
-      });
-    }catch(e){ /* 聚合更新失败不影响主流程 */ }
+      // 3) 写回（409 = 别人同时写过，重读 sha 后重试，最多 3 次）
+      for(let attempt = 0; attempt < 3; attempt++){
+        const body = {
+          message: "更新成绩聚合摘要 " + entry.id + (attempt ? " (重试" + attempt + ")" : ""),
+          content: utf8ToB64(JSON.stringify(list))
+        };
+        if(sha) body.sha = sha;
+        const wr = await fetch(AGG_PATH, {
+          method: "PUT",
+          headers: {
+            "Authorization": "token " + SCORE_TOKEN,
+            "Accept": "application/vnd.github+json",
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify(body)
+        });
+        if(wr.ok) return true;
+        if(wr.status !== 409 && wr.status !== 422) return false;
+        // 冲突：重读最新内容 + sha，合并后再试
+        const rr = await fetch(AGG_PATH + "?t=" + Date.now(), {cache:"no-store", headers:{
+          "Accept":"application/vnd.github+json",
+          "Authorization":"token " + SCORE_TOKEN
+        }});
+        if(!rr.ok) return false;
+        const rj = await rr.json();
+        sha = rj.sha;
+        try{
+          const arr2 = JSON.parse(b64ToUtf8(rj.content));
+          if(Array.isArray(arr2)){
+            const merged = arr2.filter(x => x && x.id !== entry.id);
+            merged.push(slim);
+            merged.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+            list = merged;
+          }
+        }catch(e){}
+        await new Promise(res => setTimeout(res, 200 + attempt * 300));
+      }
+      return false;
+    }catch(e){ return false; /* 聚合更新失败不影响主流程 */ }
   }
 
   function safeId(s){
@@ -3763,7 +3786,7 @@ input,textarea,select,[contenteditable="true"],.allow-select,
           };
           const list = Array.isArray(cache.list) ? cache.list.filter(x => x && x.id !== id) : [];
           list.push(entry);
-          localStorage.setItem(KEY, JSON.stringify({ts: Date.now(), list: list}));
+          localStorage.setItem(KEY, JSON.stringify({ts: Date.now(), warm: false, list: list}));
         }catch(e){}
         setUploadNote("成绩已自动上传 · " + prof.name, true);
         if(verbose) toast("成绩已自动上传到榜单");
