@@ -3534,6 +3534,57 @@ input,textarea,select,[contenteditable="true"],.allow-select,
   }
 
   /* ---------------- 提交成绩 ---------------- */
+
+  /* 上传后同步聚合摘要 _all.json，保证榜单读聚合文件也能看到新成绩 */
+  const AGG_PATH = "https://api.github.com/repos/ASD662112/dsh-quiz-scores/contents/scores/_all.json";
+  const AGG_KEYS = ["id","name","cat","acc","correct","total","wrong","unanswered","used","mode","ts"];
+  function b64ToUtf8(b64){
+    return decodeURIComponent(escape(atob(String(b64 || "").replace(/\s/g, ""))));
+  }
+  function utf8ToB64(s){
+    return btoa(unescape(encodeURIComponent(s)));
+  }
+  async function updateAggregate(entry){
+    try{
+      // 1) 读当前聚合文件（含 sha）
+      let sha = null, list = [];
+      const gr = await fetch(AGG_PATH + "?t=" + Date.now(), {cache:"no-store", headers:{
+        "Accept":"application/vnd.github+json",
+        "Authorization":"token " + SCORE_TOKEN
+      }});
+      if(gr.ok){
+        const gj = await gr.json();
+        sha = gj.sha;
+        try{
+          const arr = JSON.parse(b64ToUtf8(gj.content));
+          if(Array.isArray(arr)) list = arr;
+        }catch(e){}
+      }
+      // 2) 去掉同 id 旧条目，追加新摘要
+      list = list.filter(x => x && x.id !== entry.id);
+      const slim = {};
+      AGG_KEYS.forEach(k => { slim[k] = entry[k]; });
+      slim._file = entry._file;
+      list.push(slim);
+      list.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+      // 3) 写回
+      const body = {
+        message: "更新成绩聚合摘要 " + entry.id,
+        content: utf8ToB64(JSON.stringify(list))
+      };
+      if(sha) body.sha = sha;
+      await fetch(AGG_PATH, {
+        method: "PUT",
+        headers: {
+          "Authorization": "token " + SCORE_TOKEN,
+          "Accept": "application/vnd.github+json",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(body)
+      });
+    }catch(e){ /* 聚合更新失败不影响主流程 */ }
+  }
+
   function safeId(s){
     s = String(s || "").trim();
     if(!s) s = "匿名";
@@ -3692,6 +3743,28 @@ input,textarea,select,[contenteditable="true"],.allow-select,
         }
       }
       if(resp.ok){
+        // 同步聚合摘要，保证榜单（读 _all.json）也能看到
+        await updateAggregate({
+          id: id, name: prof.name, cat: themeId || "ps",
+          acc: r.acc, correct: r.correct, total: r.total,
+          wrong: r.wrong, unanswered: r.unanswered,
+          used: r.used, mode: r.kind, ts: Date.now(), _file: file
+        });
+        // 方案 5：本机立刻可见，无需等榜单刷新
+        try{
+          const KEY = "dsh-scores-cache-v1";
+          const raw = localStorage.getItem(KEY);
+          const cache = raw ? JSON.parse(raw) : {ts: 0, list: []};
+          const entry = {
+            id: id, name: prof.name, cat: themeId || "ps",
+            acc: r.acc, correct: r.correct, total: r.total,
+            wrong: r.wrong, unanswered: r.unanswered,
+            used: r.used, mode: r.kind, ts: Date.now(), _file: file
+          };
+          const list = Array.isArray(cache.list) ? cache.list.filter(x => x && x.id !== id) : [];
+          list.push(entry);
+          localStorage.setItem(KEY, JSON.stringify({ts: Date.now(), list: list}));
+        }catch(e){}
         setUploadNote("成绩已自动上传 · " + prof.name, true);
         if(verbose) toast("成绩已自动上传到榜单");
       }else{
@@ -3718,7 +3791,42 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     const p = n => String(n).padStart(2,"0");
     return d.getFullYear() + "/" + p(d.getMonth()+1) + "/" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
   }
+  /* 限流并发池：避免串行等待，同时不触发 GitHub 二级限流 */
+  async function sbPoolAll(items, worker, limit){
+    const out = new Array(items.length);
+    let next = 0;
+    const n = Math.max(1, Math.min(limit || 6, items.length || 1));
+    await Promise.all(Array.from({length: n}, async () => {
+      while(true){
+        const i = next++;
+        if(i >= items.length) return;
+        try{ out[i] = await worker(items[i], i); }
+        catch(e){ out[i] = null; }
+      }
+    }));
+    return out;
+  }
+
+  const SB_AGG_URL = "https://api.github.com/repos/ASD662112/dsh-quiz-scores/contents/scores/_all.json";
+
+  // 优先读聚合摘要（1 次请求、约 5 KB）
+  async function sbLoadAggregate(){
+    const r = await fetch(SB_AGG_URL + "?t=" + Date.now(), {cache:"no-store", headers:{
+      "Accept":"application/vnd.github+json",
+      "Authorization":"token " + SB_TOKEN
+    }});
+    if(!r.ok) throw new Error("agg " + r.status);
+    const j = await r.json();
+    const txt = decodeURIComponent(escape(atob(String(j.content || "").replace(/\s/g, ""))));
+    const arr = JSON.parse(txt);
+    if(!Array.isArray(arr)) throw new Error("agg not array");
+    return arr;
+  }
+
   async function sbLoadGithub(){
+    try{
+      return await sbLoadAggregate();
+    }catch(e){}
     const dirUrl = "https://api.github.com/repos/ASD662112/dsh-quiz-scores/contents/scores?t=" + Date.now();
     const r = await fetch(dirUrl, {cache:"no-store", headers:{
       "Accept":"application/vnd.github+json",
@@ -3727,22 +3835,18 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     if(!r.ok) throw new Error(r.status);
     const dir = await r.json();
     const files = (Array.isArray(dir) ? dir : [])
-      .filter(f => f.type === "file" && /\.json$/i.test(f.name))
+      .filter(f => f.type === "file" && /\.json$/i.test(f.name) && f.name.charAt(0) !== "_")
       .map(f => ({name: f.name, url: f.download_url}))
       .filter(f => f.url);
-    const items = [];
-    for(const f of files){
-      try{
-        const sep = f.url.indexOf("?") === -1 ? "?" : "&";
-        const rr = await fetch(f.url + sep + "t=" + Date.now(), {cache:"no-store"});
-        if(rr.ok){
-          const obj = JSON.parse(await rr.text());
-          obj._file = f.name;
-          items.push(obj);
-        }
-      }catch(e){}
-    }
-    return items;
+    const got = await sbPoolAll(files, async f => {
+      const sep = f.url.indexOf("?") === -1 ? "?" : "&";
+      const rr = await fetch(f.url + sep + "t=" + Date.now(), {cache:"no-store"});
+      if(!rr.ok) return null;
+      const obj = JSON.parse(await rr.text());
+      obj._file = f.name;
+      return obj;
+    }, 6);
+    return got.filter(Boolean);
   }
   async function sbLoadJsdelivr(){
     const listUrl = "https://data.jsdelivr.com/v1/package/gh/ASD662112/dsh-quiz-scores@main/flat";
