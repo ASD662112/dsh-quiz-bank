@@ -3677,16 +3677,14 @@ input,textarea,select,[contenteditable="true"],.allow-select,
 
 
   /* ---------------- 自动上传成绩 ---------------- */
-  const PROFILE_KEY = "dsh-quiz-profile-v1";        // 上次用过的名字，仅用于预填
-  const SESSION_KEY = "dsh-quiz-name-session-v1";   // 本次会话的姓名（关闭标签页即失效）
+  const PROFILE_KEY = "dsh-quiz-profile-v1";   // 上次用过的名字，仅用于输入框预填
 
-  /* 本次会话的姓名：sessionStorage 有才返回 */
+  /* 本次页面生命周期的姓名：只存在内存里。
+     任何形式的重新加载（F5 / 关闭重开 / 新标签页）都会清空 → 重新弹出姓名闸门 */
+  let sessionName = "";
+
   function getSessionName(){
-    try{
-      const v = String(sessionStorage.getItem(SESSION_KEY) || "").trim();
-      if(v) return v;
-    }catch(e){}
-    return "";
+    return String(sessionName || "").trim();
   }
   /* 上次用过的名字：仅用于输入框预填，不代表本次已确认 */
   function getLastUsedName(){
@@ -3705,7 +3703,7 @@ input,textarea,select,[contenteditable="true"],.allow-select,
   function saveProfile(name){
     const v = String(name || "").trim();
     if(!v) return;
-    try{ sessionStorage.setItem(SESSION_KEY, v); }catch(e){}
+    sessionName = v;
     try{ localStorage.setItem(PROFILE_KEY, JSON.stringify({name: v})); }catch(e){}
   }
 
@@ -4316,6 +4314,8 @@ const sbBtn = $("#btn-scoreboard");
   bindAppearance();
   renderThemes();
   go("themes");
+  // 清理旧版本遗留的会话键，确保不会自动带过姓名
+  try{ sessionStorage.removeItem("dsh-quiz-name-session-v1"); }catch(e){}
   // 每次进入网页都强制确认姓名
   if(!getSessionName()) openNameGate();
 })();
