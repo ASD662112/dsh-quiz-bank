@@ -86,6 +86,9 @@
 .sd-input[readonly]{background:var(--line-2);color:var(--muted);cursor:not-allowed}
 .upload-note{margin:12px 0 0;font-size:12.5px;color:var(--muted);text-align:center}
 .upload-note .link-btn{color:var(--accent);text-decoration:underline;font-size:12.5px}
+.name-gate h3{font-size:19px}
+.name-gate .sd-actions{margin-top:18px;display:flex;gap:10px}
+.name-gate .sd-actions .btn{width:100%}
 .sd-input.sd-err{border-color:var(--red);background:var(--red-soft)}
 .sd-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
 /* ============ 新功能：收藏/背诵/搜索/错题本/帮助 ============ */
@@ -3098,7 +3101,8 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     $("#modal").hidden = false;
     lockBody(true);
   }
-  function closeModal(){
+  function closeModal(force){
+    if(typeof nameGateOpen !== "undefined" && nameGateOpen && !force) return;
     $("#modal").hidden = true;
     $("#modal-card").innerHTML = "";
     $("#modal-card").classList.remove("wide");
@@ -3624,18 +3628,74 @@ input,textarea,select,[contenteditable="true"],.allow-select,
 
 
   /* ---------------- 自动上传成绩 ---------------- */
-  const PROFILE_KEY = "dsh-quiz-profile-v1";
-  function getProfile(){
+  const PROFILE_KEY = "dsh-quiz-profile-v1";        // 上次用过的名字，仅用于预填
+  const SESSION_KEY = "dsh-quiz-name-session-v1";   // 本次会话的姓名（关闭标签页即失效）
+
+  /* 本次会话的姓名：sessionStorage 有才返回 */
+  function getSessionName(){
+    try{
+      const v = String(sessionStorage.getItem(SESSION_KEY) || "").trim();
+      if(v) return v;
+    }catch(e){}
+    return "";
+  }
+  /* 上次用过的名字：仅用于输入框预填，不代表本次已确认 */
+  function getLastUsedName(){
     try{
       const raw = localStorage.getItem(PROFILE_KEY);
-      if(!raw) return null;
+      if(!raw) return "";
       const o = JSON.parse(raw);
-      if(o && String(o.name || "").trim()) return o;
+      return String((o && o.name) || "").trim();
     }catch(e){}
-    return null;
+    return "";
+  }
+  function getProfile(){
+    const n = getSessionName();
+    return n ? {name: n} : null;
   }
   function saveProfile(name){
-    try{ localStorage.setItem(PROFILE_KEY, JSON.stringify({name: String(name || "").trim()})); }catch(e){}
+    const v = String(name || "").trim();
+    if(!v) return;
+    try{ sessionStorage.setItem(SESSION_KEY, v); }catch(e){}
+    try{ localStorage.setItem(PROFILE_KEY, JSON.stringify({name: v})); }catch(e){}
+  }
+
+  /* 姓名闸门：必须填写，无法关闭 */
+  let nameGateOpen = false;
+  function openNameGate(){
+    nameGateOpen = true;
+    const pre = getLastUsedName();
+    openModal(
+      '<div class="score-dialog name-gate">' +
+      '<h3 style="margin:0 0 6px;font-family:var(--serif)">请先填写姓名</h3>' +
+      '<p style="color:var(--muted);font-size:12.5px;margin:0 0 16px;line-height:1.7">' +
+        '每次进入题库都需要确认姓名，用于把成绩归到同一个人名下。' +
+        '本次练习或考试结束后会自动上传成绩，不会再弹出填写框。</p>' +
+      '<label class="sd-label">姓名 <span style="color:var(--red)">*</span>（显示在榜单）</label>' +
+      '<input id="score-name" class="sd-input" value="' + escapeHtml(pre) + '" placeholder="真实姓名或昵称" autocomplete="off">' +
+      '<div class="sd-actions">' +
+      '<button class="btn primary" id="score-submit" type="button" style="flex:1">确认并开始</button>' +
+      '</div></div>');
+    bindScoreInputClear();
+    const inp = $("#score-name");
+    if(inp){ inp.focus(); if(pre) inp.select(); }
+    $("#score-submit").addEventListener("click", submitNameGate);
+    if(inp) inp.addEventListener("keydown", e => {
+      if(e.key === "Enter"){ e.preventDefault(); submitNameGate(); }
+    });
+  }
+  function submitNameGate(){
+    const nm = String(($("#score-name") || {}).value || "").trim();
+    if(!nm){
+      toast("请填写姓名");
+      const el = $("#score-name");
+      if(el){ el.focus(); el.classList.add("sd-err"); }
+      return;
+    }
+    saveProfile(nm);
+    nameGateOpen = false;
+    closeModal();
+    toast("已确认姓名：" + nm);
   }
   function setUploadNote(txt, withRename){
     const el = $("#upload-note");
@@ -3669,27 +3729,9 @@ input,textarea,select,[contenteditable="true"],.allow-select,
       setUploadNote("姓名：" + nm, true);
     });
   }
+  /* 兜底：理论上闸门已保证有姓名；若仍缺失则重新打开闸门 */
   function askNameThenUpload(){
-    openModal(
-      '<div class="score-dialog">' +
-      '<h3 style="margin:0 0 4px;font-family:var(--serif)">首次上传成绩</h3>' +
-      '<p style="color:var(--muted);font-size:12.5px;margin:0 0 14px">填写一次姓名即可；之后每次完成练习或考试都会自动上传到榜单。</p>' +
-      '<label class="sd-label">姓名 <span style="color:var(--red)">*</span>（显示在榜单）</label>' +
-      '<input id="score-name" class="sd-input" placeholder="真实姓名或昵称" autocomplete="off">' +
-      '<div class="sd-actions">' +
-      '<button class="btn ghost" data-close-modal type="button">暂不上传</button>' +
-      '<button class="btn primary" id="score-submit" type="button">保存并上传</button>' +
-      '</div></div>');
-    bindScoreInputClear();
-    const inp = $("#score-name");
-    if(inp) inp.focus();
-    $("#score-submit").addEventListener("click", () => {
-      const nm = String($("#score-name").value || "").trim();
-      if(!nm){ toast("请填写姓名"); const el = $("#score-name"); if(el){ el.focus(); el.classList.add("sd-err"); } return; }
-      saveProfile(nm);
-      closeModal();
-      uploadScore(true);
-    });
+    openNameGate();
   }
   async function uploadScore(verbose){
     const r = state.result;
@@ -4225,6 +4267,8 @@ const sbBtn = $("#btn-scoreboard");
   bindAppearance();
   renderThemes();
   go("themes");
+  // 每次进入网页都强制确认姓名
+  if(!getSessionName()) openNameGate();
 })();
 </script>
 </body>
