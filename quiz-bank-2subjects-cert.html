@@ -3898,7 +3898,9 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     const have = new Set((aggList || []).map(x => String(x && x._file || "")));
     const miss = dirFiles.filter(f => f.name && !have.has(f.name));
     if(!miss.length) return aggList;
-    const extra = await sbPoolAll(miss.slice(0, 40), async f => {
+    // 缺失过多说明聚合已严重落后（或生成失败），逐个补读不划算，直接抛出让上层走全量加载
+    if(miss.length > 15) throw new Error("agg stale: miss " + miss.length);
+    const extra = await sbPoolAll(miss, async f => {
       try{
         const url = "https://api.github.com/repos/ASD662112/dsh-quiz-scores/contents/scores/" + encodeURIComponent(f.name);
         const r = await fetch(url + "?t=" + Date.now(), {cache:"no-store", headers:{
@@ -3922,21 +3924,19 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     try{
       const agg = await sbLoadAggregate();
       // 拿目录清单做一次自愈比对
-      try{
-        const dr = await fetch("https://api.github.com/repos/ASD662112/dsh-quiz-scores/contents/scores?t=" + Date.now(), {cache:"no-store", headers:{
-          "Accept":"application/vnd.github+json",
-          "Authorization":"token " + SB_TOKEN
-        }});
-        if(dr.ok){
-          const dir = await dr.json();
-          const files = (Array.isArray(dir) ? dir : [])
-            .filter(f => f.type === "file" && /\.json$/i.test(f.name) && f.name.charAt(0) !== "_")
-            .map(f => ({name: f.name}));
-          return await sbHealAggregate(agg, files);
-        }
-      }catch(e){}
+      const dr = await fetch("https://api.github.com/repos/ASD662112/dsh-quiz-scores/contents/scores?t=" + Date.now(), {cache:"no-store", headers:{
+        "Accept":"application/vnd.github+json",
+        "Authorization":"token " + SB_TOKEN
+      }});
+      if(dr.ok){
+        const dir = await dr.json();
+        const files = (Array.isArray(dir) ? dir : [])
+          .filter(f => f.type === "file" && /\.json$/i.test(f.name) && f.name.charAt(0) !== "_")
+          .map(f => ({name: f.name}));
+        return await sbHealAggregate(agg, files);
+      }
       return agg;
-    }catch(e){}
+    }catch(e){ /* 聚合不可用或严重落后 → 落到下面走全量加载 */ }
     const dirUrl = "https://api.github.com/repos/ASD662112/dsh-quiz-scores/contents/scores?t=" + Date.now();
     const r = await fetch(dirUrl, {cache:"no-store", headers:{
       "Accept":"application/vnd.github+json",
