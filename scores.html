@@ -647,6 +647,8 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     // 绑定行复选框与全选
     if(manageMode){
       document.querySelectorAll(".row-ck").forEach(ck => {
+        // BUG3 修复：勾选框的点击不应触发整行「查看明细」
+        ck.addEventListener("click", ev => ev.stopPropagation());
         ck.addEventListener("change", () => {
           const f = ck.dataset.file;
           if(ck.checked) selected.add(f); else selected.delete(f);
@@ -665,9 +667,11 @@ input,textarea,select,[contenteditable="true"],.allow-select,
 
     // 行点击查看答题明细
     document.querySelectorAll(".clickable").forEach(tr => {
-      tr.addEventListener("click", () => {
+      tr.addEventListener("click", ev => {
+        // BUG3 修复：点在复选框上时不打开明细
+        if(ev.target && ev.target.closest && ev.target.closest("input,button,a")) return;
         const idx = Number(tr.dataset.idx);
-        if(!isNaN(idx) && sorted[idx]) showDetail(sorted[idx]);
+        if(!isNaN(idx) && sorted[idx]){ Promise.resolve(showDetail(sorted[idx])).catch(() => {}); }
       });
     });
 
