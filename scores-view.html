@@ -566,9 +566,11 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     });
 
     document.querySelectorAll(".clickable").forEach(tr => {
-      tr.addEventListener("click", () => {
+      tr.addEventListener("click", ev => {
+        // BUG3 修复：点在交互控件上时不打开明细
+        if(ev.target && ev.target.closest && ev.target.closest("input,button,a")) return;
         const idx = Number(tr.dataset.idx);
-        if(!isNaN(idx) && list[idx]) showDetail(list[idx]);
+        if(!isNaN(idx) && list[idx]){ Promise.resolve(showDetail(list[idx])).catch(() => {}); }
       });
     });
   }
