@@ -535,6 +535,69 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     return items;
   }
 
+
+  /* 从聚合摘要 _all.json 中剔除指定文件，并写回（删除成绩后必须调用，
+     否则榜单读聚合仍会显示已删除的记录） */
+  async function removeFromAggregate(files){
+    if(!files || !files.length) return false;
+    const set = new Set(files.map(f => String(f || "")));
+    for(let attempt = 0; attempt < 5; attempt++){
+      try{
+        // 1) 读当前聚合（含 sha）
+        const gr = await fetch(AGG_URL + "?t=" + Date.now(), {cache:"no-store", headers:{
+          "Accept":"application/vnd.github+json",
+          "Authorization":"token " + SCORE_TOKEN
+        }});
+        if(!gr.ok) return false;
+        const gj = await gr.json();
+        const sha = gj.sha;
+        let arr = [];
+        try{
+          arr = JSON.parse(decodeURIComponent(escape(atob(String(gj.content || "").replace(/\s/g, "")))));
+        }catch(e){ return false; }
+        if(!Array.isArray(arr)) return false;
+
+        const kept = arr.filter(x => !set.has(String(x && x._file || "")));
+        if(kept.length === arr.length) return true;   // 本来就没有，无需写回
+
+        // 2) 写回
+        const body = {
+          message: "同步聚合摘要（删除 " + set.size + " 条）" + (attempt ? " 重试" + attempt : ""),
+          content: btoa(unescape(encodeURIComponent(JSON.stringify(kept)))),
+          sha: sha
+        };
+        let wr = null;
+        try{
+          wr = await fetch(AGG_URL, {
+            method: "PUT",
+            headers: {
+              "Authorization": "token " + SCORE_TOKEN,
+              "Accept": "application/vnd.github+json",
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify(body)
+          });
+        }catch(netErr){
+          await new Promise(r => setTimeout(r, 300 + attempt * 400));
+          continue;
+        }
+        if(wr.ok) return true;
+        if(wr.status === 409 || wr.status === 422 || wr.status >= 500){
+          await new Promise(r => setTimeout(r, 250 + attempt * 350));
+          continue;
+        }
+        return false;
+      }catch(e){
+        await new Promise(r => setTimeout(r, 300 + attempt * 400));
+      }
+    }
+    return false;
+  }
+  function clearAdminCache(){
+    try{ localStorage.removeItem(CACHE_KEY); }catch(e){}
+    try{ localStorage.removeItem("dsh-scores-cache-v1"); }catch(e){}
+  }
+
   async function deleteScore(file, sha){
     // sha 缺失（如来自 jsDelivr 缓存）时，先向 GitHub API 查询最新 sha
     if(!sha){
@@ -763,7 +826,9 @@ input,textarea,select,[contenteditable="true"],.allow-select,
   async function refreshFromGithub(){
     $("#rank-list").innerHTML = '<div class="loading">加载中…</div>';
     try{
-      all = dedupeBest(await loadFromGithub());
+      const fresh = await loadFromGithub();
+      all = dedupeBest(fresh);
+      writeCache(fresh);   // 刷新后同步缓存，避免缓存与服务器脱节
       render();
     }catch(e){
       // GitHub 失败时退回双源，至少能显示数据
@@ -785,7 +850,11 @@ input,textarea,select,[contenteditable="true"],.allow-select,
       try{ const r = await deleteScore(x._file, x._sha); if(r.ok) ok++; }catch(e){}
     }
     selected.clear();
-    toast("已删除 " + ok + " / " + targets.length + " 条");
+    // 同步聚合摘要，否则榜单读 _all.json 仍会显示已删除的记录
+    const okFiles = targets.map(x => x._file);
+    const aggOk = await removeFromAggregate(okFiles);
+    clearAdminCache();
+    toast("已删除 " + ok + " / " + targets.length + " 条" + (aggOk ? "" : "（聚合同步失败，请稍后重试刷新）"));
     await refreshFromGithub();
   }
 
@@ -798,7 +867,10 @@ input,textarea,select,[contenteditable="true"],.allow-select,
       try{ const r = await deleteScore(x._file, x._sha); if(r.ok) ok++; }catch(e){}
     }
     selected.clear();
-    toast("已删除 " + ok + " / " + targets.length + " 条");
+    const okFiles2 = targets.map(x => x._file);
+    const aggOk2 = await removeFromAggregate(okFiles2);
+    clearAdminCache();
+    toast("已删除 " + ok + " / " + targets.length + " 条" + (aggOk2 ? "" : "（聚合同步失败，请稍后重试刷新）"));
     await refreshFromGithub();
   }
 
