@@ -1577,7 +1577,8 @@ input,textarea,select,[contenteditable="true"],.allow-select,
   }
   function addStats(result, usedSec){
     const st = loadStats();
-    st.answer += result.answered;
+    // 统计口径与正确率一致：未作答也计入答题数
+    st.answer += result.total;
     st.correct += result.correct;
     st.sessions += 1;
     st.seconds += Math.max(0, usedSec || 0);
@@ -1585,7 +1586,7 @@ input,textarea,select,[contenteditable="true"],.allow-select,
       const b = result.byType[t];
       if(!b || !b.t) return;
       const cell = st.byType[t] || (st.byType[t] = {answer:0, correct:0});
-      cell.answer += (result.answered ? b.t : 0);
+      cell.answer += b.t;
       cell.correct += b.c;
     });
     st.history.push({
@@ -2756,19 +2757,15 @@ input,textarea,select,[contenteditable="true"],.allow-select,
       byMode[mode].t++;
       if(submitted) answered++;
       if(ok){ correct++; byType[q.type].c++; byMode[mode].c++; }
-      else if(submitted) wrong++;
+      else wrong++;   // 未作答也计为答错
 
-      if(kind === "exam"){
-        if(!ok) wrongList.push({q:q, a:a});
-      }else if(submitted && !ok){
-        wrongList.push({q:q, a:a});
-      }
+      // 错题清单：答错的 + 未作答的，全部列出
+      if(!ok) wrongList.push({q:q, a:a});
     });
 
     const total = state.queue.length;
-    const acc = kind === "exam"
-      ? (total ? correct/total*100 : 0)
-      : (answered ? correct/answered*100 : 0);
+    // 正确率一律以总题数为分母：未作答按答错处理
+    const acc = total ? correct/total*100 : 0;
     const used = state.sessionStart ? Math.round((Date.now()-state.sessionStart)/1000) : 0;
 
     return {
@@ -2945,12 +2942,13 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     $("#result-sub").textContent =
       (r.kind === "exam"
         ? "共 " + r.total + " 题 · 用时 " + fmtTime(r.used)
-        : "已完成 " + r.answered + " / " + r.total + " 题")
+        : "已作答 " + r.answered + " / " + r.total + " 题")
       + " · 正确 " + r.correct + " 题";
 
+    // 未作答按答错计入正确率，这里把"答错"明确标为含未答
     const stats = [
       {v:r.correct, l:"答对"},
-      {v:r.wrong, l:"答错"},
+      {v:r.wrong, l:"答错（含未答）"},
       {v:r.unanswered, l:"未答"},
       {v:Math.round(r.acc) + "%", l:"正确率"}
     ];
@@ -3201,7 +3199,7 @@ input,textarea,select,[contenteditable="true"],.allow-select,
   function openFinishModal(un){
     openModal(
       '<h3>结束本次练习？</h3>' +
-      '<p class="modal-sub">还有 <b>' + un + '</b> 题未作答，未作答的题目不会计入正确率。确定现在结束本次练习吗？</p>' +
+      '<p class="modal-sub">还有 <b>' + un + '</b> 题未作答。未作答的题目将按<b>答错</b>计入正确率。确定现在结束本次练习吗？</p>' +
       '<div class="modal-actions">' +
         '<button type="button" class="btn ghost" data-close-modal>继续作答</button>' +
         '<button type="button" class="btn primary" id="modal-finish">结束练习</button>' +
