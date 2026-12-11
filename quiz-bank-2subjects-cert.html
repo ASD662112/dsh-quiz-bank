@@ -84,6 +84,7 @@
   border-radius:10px;padding:9px 12px;font-size:14px;outline:none}
 .sd-input:focus{border-color:var(--accent)}
 .sd-input[readonly]{background:var(--line-2);color:var(--muted);cursor:not-allowed}
+.cache-tip{margin:10px 0 0;font-size:12px;color:var(--muted);text-align:center}
 .upload-note{margin:12px 0 0;font-size:12.5px;color:var(--muted);text-align:center}
 .upload-note .link-btn{color:var(--accent);text-decoration:underline;font-size:12.5px}
 .name-gate h3{font-size:19px}
@@ -1196,6 +1197,7 @@ input,textarea,select,[contenteditable="true"],.allow-select,
         <div class="qbar-right"></div>
       </div>
     </header>
+      <p class="cache-tip" id="sb-cache-tip" hidden></p>
     <main class="sb-main">
       <div class="sb-grid" id="sb-grid"></div>
       <div class="sb-panel">
@@ -3736,7 +3738,8 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     if(!r) return;
     const prof = getProfile();
     if(!prof){ askNameThenUpload(); return; }
-    const id = safeId(nowStamp());
+    // BUG4 修复：秒级时间戳 + 3 位随机，避免同一秒两次提交互相覆盖
+    const id = safeId(nowStamp() + String(Math.floor(Math.random() * 900) + 100));
     const body = JSON.stringify({
       id: id, name: prof.name, cat: themeId || "ps",
       acc: r.acc, correct: r.correct, total: r.total,
@@ -3777,7 +3780,7 @@ input,textarea,select,[contenteditable="true"],.allow-select,
           };
           const list = Array.isArray(cache.list) ? cache.list.filter(x => x && x.id !== id) : [];
           list.push(entry);
-          localStorage.setItem(KEY, JSON.stringify({ts: Date.now(), warm: false, list: list}));
+          localStorage.setItem(KEY, JSON.stringify({ts: Date.now(), warm: list.length >= 3, list: list}));
         }catch(e){}
         setUploadNote("成绩已自动上传 · " + prof.name, true);
         if(verbose) toast("成绩已自动上传到榜单");
@@ -4017,7 +4020,27 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     const map = {single:"单选", multi:"多选", judge:"判断", fill:"填空", short:"简答"};
     return map[t] || t;
   }
-  function showScoreDetail(x){
+  async function sbEnsureDetail(x){
+    if(!x) return x;
+    if(Array.isArray(x.detail) && x.detail.length) return x;
+    const fn = x._file || (x.id ? String(x.id) + ".json" : "");
+    if(!fn) return x;
+    try{
+      const url = "https://api.github.com/repos/ASD662112/dsh-quiz-scores/contents/scores/" + encodeURIComponent(fn);
+      const r = await fetch(url + "?t=" + Date.now(), {cache:"no-store", headers:{
+        "Accept":"application/vnd.github+json",
+        "Authorization":"token " + SB_TOKEN
+      }});
+      if(!r.ok) return x;
+      const j = await r.json();
+      const txt = decodeURIComponent(escape(atob(String(j.content || "").replace(/\s/g, ""))));
+      const obj = JSON.parse(txt);
+      if(obj && Array.isArray(obj.detail)) x.detail = obj.detail;
+    }catch(e){}
+    return x;
+  }
+  async function showScoreDetail(x){
+    await sbEnsureDetail(x);
     const detail = Array.isArray(x.detail) ? x.detail : [];
     const okList = detail.filter(d => d.sub && d.ok);
     const badList = detail.filter(d => d.sub && !d.ok);
@@ -4067,12 +4090,19 @@ input,textarea,select,[contenteditable="true"],.allow-select,
         '<div class="sb-stat"><b>–</b><span>最近提交</span></div>';
     }
     // 表格
-    const sorted = list.slice().sort((a,b) => (b.acc||0) - (a.acc||0));
+    const sorted = list.slice().sort((a,b) =>
+      (sbNum(b.acc) - sbNum(a.acc)) ||
+      (sbNum(b.correct) - sbNum(a.correct)) ||
+      (sbNum(a.used) - sbNum(b.used)) ||
+      (sbNum(a.ts) - sbNum(b.ts))
+    );
     if(!sorted.length){
       $("#sb-list").innerHTML = '<div class="empty-note">还没有人提交成绩。</div>';
       return;
     }
     const maxAcc = Math.max.apply(null, sorted.map(x => x.acc || 0)) || 100;
+    // BUG2 修复：sorted 必须与 _rank 使用同一套排序，否则名次与顺序不一致
+    // BUG1 修复：data-sbi 存"这条记录在 sbData 里的下标"，而不是渲染序号
     const rows = sorted.map((x, i) => {
       const accRaw = sbNum(x.acc);
       const acc = Math.round(accRaw);
@@ -4082,7 +4112,8 @@ input,textarea,select,[contenteditable="true"],.allow-select,
       const rankCls = (x._rank === 1) ? "top1" : (x._rank === 2) ? "top2" : (x._rank === 3) ? "top3" : "";
       const pct = Math.max(0, Math.min(100, acc));
       const pctW = Math.max(4, pct / maxAcc * 100);
-      return '<tr class="' + rankCls + '" data-sbi="' + i + '" style="cursor:pointer">' +
+      const realIdx = sbData.indexOf(x);
+      return '<tr class="' + rankCls + '" data-sbi="' + (realIdx >= 0 ? realIdx : i) + '" style="cursor:pointer">' +
         '<td class="rank">' + (x._rank || (i + 1)) + '</td>' +
         '<td>' + (x.name || "匿名") + '<span class="sb-badge ' + cls + '">' + badgeTxt + '</span></td>' +
         '<td>' + (SB_CATS[x.cat] || x.cat || "–") + '</td>' +
@@ -4122,13 +4153,72 @@ input,textarea,select,[contenteditable="true"],.allow-select,
       });
     });
   }
-  async function refreshScoreboard(){
-    $("#sb-list").innerHTML = '<div class="empty-note">加载中…</div>';
+  const SB_CACHE_KEY = "dsh-scores-cache-v1";
+
+  function sbReadCache(){
     try{
-      sbData = sbDedupeBest(await loadScoreboard());
+      const raw = localStorage.getItem(SB_CACHE_KEY);
+      if(!raw) return null;
+      const o = JSON.parse(raw);
+      if(!o || !Array.isArray(o.list) || !o.list.length) return null;
+      // 条目过少（多为交卷即本地可见写入的单条）时不可信，直接走网络
+      if(o.list.length < 3 && !o.warm) return null;
+      return o;
+    }catch(e){}
+    return null;
+  }
+  function sbWriteCache(fresh){
+    try{
+      const old = sbReadCache();
+      const freshList = Array.isArray(fresh) ? fresh.slice() : [];
+      const keyOf = x => String(x && (x._file || x.id || "")) + "|" + String(x && (x.name || ""));
+      const have = new Set(freshList.map(keyOf));
+      if(old && Array.isArray(old.list)){
+        old.list.forEach(x => {
+          if(!x) return;
+          const k = keyOf(x);
+          if(have.has(k)) return;
+          // 本地独有且 10 分钟内提交的保留，避免聚合延迟时自己的成绩被冲掉
+          const age = Date.now() - (x.ts || 0);
+          if(age >= 0 && age < 10 * 60 * 1000){ freshList.push(x); have.add(k); }
+        });
+      }
+      localStorage.setItem(SB_CACHE_KEY, JSON.stringify({
+        ts: Date.now(),
+        warm: freshList.length >= 3,
+        list: freshList
+      }));
+    }catch(e){}
+  }
+
+  async function refreshScoreboard(){
+    const cache = sbReadCache();
+    if(cache){
+      sbData = sbDedupeBest(cache.list);
       renderScoreboard();
+      const tip = $("#sb-cache-tip");
+      if(tip){
+        const age = Math.round((Date.now() - cache.ts) / 1000);
+        tip.hidden = false;
+        tip.textContent = "显示的是 " + (age < 60 ? "刚刚" : age < 3600 ? Math.round(age/60) + " 分钟前" : Math.round(age/3600) + " 小时前") + " 的缓存，正在更新…";
+      }
+    }else{
+      $("#sb-list").innerHTML = '<div class="empty-note">加载中…</div>';
+    }
+    try{
+      const fresh = await loadScoreboard();
+      sbData = sbDedupeBest(fresh);
+      sbWriteCache(fresh);
+      renderScoreboard();
+      const tip = $("#sb-cache-tip");
+      if(tip) tip.hidden = true;
     }catch(e){
-      $("#sb-list").innerHTML = '<div class="empty-note">加载失败，请稍后重试。</div>';
+      if(!cache){
+        $("#sb-list").innerHTML = '<div class="empty-note">加载失败，请稍后重试。</div>';
+      }else{
+        const tip = $("#sb-cache-tip");
+        if(tip){ tip.hidden = false; tip.textContent = "网络不可用，显示的是本地缓存"; }
+      }
     }
   }
 
