@@ -3573,24 +3573,38 @@ input,textarea,select,[contenteditable="true"],.allow-select,
       slim._file = entry._file;
       list.push(slim);
       list.sort((a, b) => (b.ts || 0) - (a.ts || 0));
-      // 3) 写回（409 = 别人同时写过，重读 sha 后重试，最多 3 次）
-      for(let attempt = 0; attempt < 3; attempt++){
+      // 3) 写回（409/422 = 别人同时写过；网络错误也重试，最多 6 次）
+      for(let attempt = 0; attempt < 6; attempt++){
         const body = {
           message: "更新成绩聚合摘要 " + entry.id + (attempt ? " (重试" + attempt + ")" : ""),
           content: utf8ToB64(JSON.stringify(list))
         };
         if(sha) body.sha = sha;
-        const wr = await fetch(AGG_PATH, {
-          method: "PUT",
-          headers: {
-            "Authorization": "token " + SCORE_TOKEN,
-            "Accept": "application/vnd.github+json",
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify(body)
-        });
+        let wr = null;
+        try{
+          wr = await fetch(AGG_PATH, {
+            method: "PUT",
+            headers: {
+              "Authorization": "token " + SCORE_TOKEN,
+              "Accept": "application/vnd.github+json",
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify(body)
+          });
+        }catch(netErr){
+          // 网络错误也重试，不要直接放弃
+          await new Promise(res => setTimeout(res, 300 + attempt * 400));
+          continue;
+        }
         if(wr.ok) return true;
-        if(wr.status !== 409 && wr.status !== 422) return false;
+        if(wr.status !== 409 && wr.status !== 422){
+          // 非冲突类错误（如 5xx）也重试几次
+          if(wr.status >= 500){
+            await new Promise(res => setTimeout(res, 300 + attempt * 400));
+            continue;
+          }
+          return false;
+        }
         // 冲突：重读最新内容 + sha，合并后再试
         const rr = await fetch(AGG_PATH + "?t=" + Date.now(), {cache:"no-store", headers:{
           "Accept":"application/vnd.github+json",
@@ -3611,7 +3625,42 @@ input,textarea,select,[contenteditable="true"],.allow-select,
         await new Promise(res => setTimeout(res, 200 + attempt * 300));
       }
       return false;
-    }catch(e){ return false; /* 聚合更新失败不影响主流程 */ }
+    }catch(e){ return false; }
+  }
+
+
+  /* ---------- 聚合待同步队列 ----------
+     聚合更新失败时把记录留在本地，下次打开页面自动补同步，避免"有成绩但榜单看不到" */
+  const PENDING_KEY = "dsh-agg-pending-v1";
+
+  function readPending(){
+    try{
+      const raw = localStorage.getItem(PENDING_KEY);
+      const a = raw ? JSON.parse(raw) : [];
+      return Array.isArray(a) ? a : [];
+    }catch(e){ return []; }
+  }
+  function writePending(list){
+    try{ localStorage.setItem(PENDING_KEY, JSON.stringify((list || []).slice(-50))); }catch(e){}
+  }
+  function addPending(entry){
+    const list = readPending().filter(x => x && x.id !== entry.id);
+    list.push(entry);
+    writePending(list);
+  }
+  function removePending(id){
+    writePending(readPending().filter(x => x && x.id !== id));
+  }
+  /* 补同步：把队列里还没进聚合的成绩补进去 */
+  async function flushPending(){
+    const list = readPending();
+    if(!list.length) return 0;
+    let done = 0;
+    for(const e of list){
+      const ok = await updateAggregate(e);
+      if(ok){ removePending(e.id); done++; }
+    }
+    return done;
   }
 
   function safeId(s){
@@ -3810,12 +3859,15 @@ input,textarea,select,[contenteditable="true"],.allow-select,
       }
       if(resp.ok){
         // 同步聚合摘要，保证榜单（读 _all.json）也能看到
-        await updateAggregate({
+        const aggEntry = {
           id: id, name: prof.name, cat: themeId || "ps",
           acc: r.acc, correct: r.correct, total: r.total,
           wrong: r.wrong, unanswered: r.unanswered,
           used: r.used, mode: r.kind, ts: Date.now(), _file: file
-        });
+        };
+        const aggOk = await updateAggregate(aggEntry);
+        // 聚合没写成功 → 记入待同步队列，下次打开页面自动补
+        if(aggOk){ removePending(id); } else { addPending(aggEntry); }
         // 方案 5：本机立刻可见，无需等榜单刷新
         try{
           const KEY = "dsh-scores-cache-v1";
@@ -3889,9 +3941,50 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     return arr;
   }
 
+  /* 自愈：聚合文件可能因为并发/网络问题漏掉某些成绩文件，
+     这里对比目录清单，把聚合里缺失的文件补读进来（不写回，仅本次展示） */
+  async function sbHealAggregate(aggList, dirFiles){
+    const have = new Set((aggList || []).map(x => String(x && x._file || "")));
+    const miss = dirFiles.filter(f => f.name && !have.has(f.name));
+    if(!miss.length) return aggList;
+    const extra = await sbPoolAll(miss.slice(0, 40), async f => {
+      try{
+        const url = "https://api.github.com/repos/ASD662112/dsh-quiz-scores/contents/scores/" + encodeURIComponent(f.name);
+        const r = await fetch(url + "?t=" + Date.now(), {cache:"no-store", headers:{
+          "Accept":"application/vnd.github+json",
+          "Authorization":"token " + SB_TOKEN
+        }});
+        if(!r.ok) return null;
+        const j = await r.json();
+        const txt = decodeURIComponent(escape(atob(String(j.content || "").replace(/\s/g, ""))));
+        const o = JSON.parse(txt);
+        const slim = { _file: f.name };
+        ["id","name","cat","acc","correct","total","wrong","unanswered","used","mode","ts"]
+          .forEach(k => { slim[k] = o[k]; });
+        return slim;
+      }catch(e){ return null; }
+    }, 6);
+    return (aggList || []).concat(extra.filter(Boolean));
+  }
+
   async function sbLoadGithub(){
     try{
-      return await sbLoadAggregate();
+      const agg = await sbLoadAggregate();
+      // 拿目录清单做一次自愈比对
+      try{
+        const dr = await fetch("https://api.github.com/repos/ASD662112/dsh-quiz-scores/contents/scores?t=" + Date.now(), {cache:"no-store", headers:{
+          "Accept":"application/vnd.github+json",
+          "Authorization":"token " + SB_TOKEN
+        }});
+        if(dr.ok){
+          const dir = await dr.json();
+          const files = (Array.isArray(dir) ? dir : [])
+            .filter(f => f.type === "file" && /\.json$/i.test(f.name) && f.name.charAt(0) !== "_")
+            .map(f => ({name: f.name}));
+          return await sbHealAggregate(agg, files);
+        }
+      }catch(e){}
+      return agg;
     }catch(e){}
     const dirUrl = "https://api.github.com/repos/ASD662112/dsh-quiz-scores/contents/scores?t=" + Date.now();
     const r = await fetch(dirUrl, {cache:"no-store", headers:{
@@ -4408,6 +4501,8 @@ const sbBtn = $("#btn-scoreboard");
   try{ sessionStorage.removeItem("dsh-quiz-name-session-v1"); }catch(e){}
   // 每次进入网页都强制确认姓名
   if(!getSessionName()) openNameGate();
+  // 补同步上次没写进聚合的成绩（延迟执行，不阻塞首屏）
+  setTimeout(() => { try{ flushPending(); }catch(e){} }, 2500);
 })();
 </script>
 </body>
