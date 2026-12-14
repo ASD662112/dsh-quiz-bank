@@ -798,6 +798,20 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     syncSelBar();
   }
 
+
+  /* 退出管理模式：统一复位 UI 状态（删除后自动调用） */
+  function exitManageMode(){
+    manageMode = false;
+    selected = new Set();
+    const bm = $("#btn-manage");
+    if(bm){
+      bm.classList.remove("on");
+      bm.textContent = "管理模式";
+    }
+    const bar = $("#manage-bar");
+    if(bar) bar.classList.remove("show");
+  }
+
   function syncSelBar(){
     const bar = $("#manage-bar");
     bar.classList.toggle("show", manageMode);
@@ -1118,7 +1132,8 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     clearAdminCache();
     toast("已删除 " + ok + " / " + targets.length + " 条");
 
-    // 4) 以目录为准重读
+    // 4) 退出管理模式，再以目录为准重读榜单（页面内刷新）
+    exitManageMode();
     await refreshFromGithub();
   }
 
@@ -1164,7 +1179,8 @@ input,textarea,select,[contenteditable="true"],.allow-select,
 
     toast("已删除 " + ok + " / " + targets.length + " 条");
 
-    // 4) 以目录为准重读：已删文件不在目录里，自然消失
+    // 4) 退出管理模式，再以目录为准重读榜单（页面内刷新）
+    exitManageMode();
     await refreshFromGithub();
   }
 
@@ -1188,6 +1204,7 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     const aggOk2 = await removeFromAggregate(targets.map(x => x._file));
     clearAdminCache();
     toast("已删除 " + ok + " / " + targets.length + " 条");
+    exitManageMode();
     await refreshFromGithub();
   }
 
