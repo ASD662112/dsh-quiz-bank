@@ -461,11 +461,18 @@ input,textarea,select,[contenteditable="true"],.allow-select,
 
   async function loadScores(){
     // 优先 GitHub 实时源：成功即返回（哪怕空数组，表示已全部删除）
-    // 只有请求真正失败才回退 jsDelivr CDN
     try{
       return await loadFromGithub();
     }catch(e){
-      return await loadFromJsdelivr();
+      // ★ 关键：只要删除过任何记录（黑名单非空），就绝不用 jsDelivr。
+      //   jsDelivr 有 12~24 小时强缓存，删除后仍返回旧内容，
+      //   会导致整个榜单回退成删除前的数据。
+      const hasTomb = readTomb().length > 0;
+      if(hasTomb){
+        throw e;   // 交给上层：显示本地缓存或"加载失败"，不用 CDN 旧数据
+      }
+      // 从未删除过记录时，才允许 CDN 兜底（此时不存在"旧数据"问题）
+      return applyTomb(await loadFromJsdelivr());
     }
   }
 
@@ -884,8 +891,12 @@ input,textarea,select,[contenteditable="true"],.allow-select,
       if(!cache){
         $("#rank-list").innerHTML = '<div class="empty">加载失败，请稍后重试。</div>';
       }else{
+        // 有缓存：显示缓存（已在 readCache 里过滤黑名单），并明确标注
+        allRaw = Array.isArray(cache.list) ? cache.list.slice() : [];
+        all = dedupeBest(cache.list);
+        render();
         const tip = $("#cache-tip");
-        if(tip){ tip.hidden = false; tip.textContent = "网络不可用，显示的是本地缓存"; }
+        if(tip){ tip.hidden = false; tip.textContent = "网络不可用，显示的是本地缓存（已排除删除的记录）"; }
       }
     }
   }
@@ -1023,6 +1034,7 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     const picked = all.filter(x => selected.has(x._file));
     const targets = expandToSamePerson([...selected]);
     if(!targets.length){ toast("未找到可删除的记录"); return; }
+    addTomb(targets.map(x => x._file));
 
     // 只允许一次处理一个人 + 一个科目，避免误删
     const keys = new Set(picked.map(x =>
@@ -1064,6 +1076,8 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     if(!selected.size){ toast("请先勾选要删除的成绩"); return; }
     const picked = all.filter(x => selected.has(x._file));
     const targets = expandToSamePerson([...selected]);
+    // 先记黑名单：确认前就写，确保无论后续发生什么都不会再显示
+    addTomb(targets.map(x => x._file));
 
     // 若扩展后条目多于勾选数，明确告知会连带删除同一人的其它记录
     let msg = "确定删除所选 " + picked.length + " 条成绩？";
@@ -1492,7 +1506,12 @@ input,textarea,select,[contenteditable="true"],.allow-select,
       const r = await reconcileAggregate();
       if(r && r.fixed) console.log("已清理幽灵记录 " + r.fixed + " 条");
     }catch(e){}
-    refresh();
+    // 有删除黑名单时，先等自愈完成再渲染，避免闪现已删记录
+    if(readTomb().length > 0){
+      try{ await refreshFromGithub(); }catch(e){ refresh(); }
+    }else{
+      refresh();
+    }
   })();
   setInterval(refresh, 120000); // 每 2 分钟刷新
 })();
