@@ -460,23 +460,40 @@ input,textarea,select,[contenteditable="true"],.allow-select,
   }
 
   async function loadScores(){
-    // 优先 GitHub 实时源：成功即返回（哪怕空数组，表示已全部删除）
-    try{
-      return await loadFromGithub();
-    }catch(e){
-      // ★ 关键：只要删除过任何记录（黑名单非空），就绝不用 jsDelivr。
-      //   jsDelivr 有 12~24 小时强缓存，删除后仍返回旧内容，
-      //   会导致整个榜单回退成删除前的数据。
-      const hasTomb = readTomb().length > 0;
-      if(hasTomb){
-        throw e;   // 交给上层：显示本地缓存或"加载失败"，不用 CDN 旧数据
-      }
-      // 从未删除过记录时，才允许 CDN 兜底（此时不存在"旧数据"问题）
-      return applyTomb(await loadFromJsdelivr());
-    }
+    // 只用 GitHub 实时源。jsDelivr 是永久缓存的 CDN，删除后会返回旧内容，
+    // 会导致整页回退成删除前的数据 —— 任何情况下都不使用。
+    return await loadFromGithub();
   }
 
   const AGG_URL = "https://api.github.com/repos/" + SCORES_OWNER + "/" + SCORES_REPO + "/contents/scores/_all.json";
+
+
+  /* 取目录清单：返回仓库 scores/ 下真实存在的 .json 文件名集合。
+     这是唯一真相——聚合只是它的缓存。 */
+  async function fetchDirNames(){
+    const out = new Set();
+    // GitHub 目录 API 单页最多 1000 项，足够当前规模；需要时按 page 翻页
+    for(let page = 1; page <= 5; page++){
+      const url = "https://api.github.com/repos/" + SCORES_OWNER + "/" + SCORES_REPO
+                + "/contents/scores?per_page=1000&page=" + page + "&t=" + Date.now();
+      const r = await fetch(url, {cache:"no-store", headers:{
+        "Accept":"application/vnd.github+json",
+        "Authorization":"token " + SCORE_TOKEN
+      }});
+      if(!r.ok) throw new Error("dir " + r.status);
+      const arr = await r.json();
+      if(!Array.isArray(arr) || !arr.length) break;
+      let added = 0;
+      arr.forEach(f => {
+        if(f && f.type === "file" && /\.json$/i.test(f.name) && f.name.charAt(0) !== "_"){
+          if(!out.has(f.name)){ out.add(f.name); added++; }
+        }
+      });
+      if(arr.length < 1000) break;      // 最后一页
+      if(added === 0) break;            // 防御：无新增则停止
+    }
+    return out;
+  }
 
   // 优先读聚合摘要（1 次请求、约 5 KB）
   async function loadAggregate(){
@@ -492,32 +509,63 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     return arr;
   }
 
+  /* 主数据加载：★ 目录清单为准，聚合只做加速 ★
+     1) 取目录（唯一真相）
+     2) 读聚合（1 次请求拿全部摘要）
+     3) 用目录过滤聚合 → 聚合里已删文件残留会被丢弃
+     4) 目录有、聚合无 → 补读该文件
+     目录读取失败时（网络问题）才回退到纯聚合，避免整页不可用。 */
   async function loadFromGithub(){
+    let dirNames = null;
     try{
+      dirNames = await fetchDirNames();
+    }catch(e){
+      // 目录拿不到：只能用聚合（此时无法过滤，但至少能显示）
       return await loadAggregate();
-    }catch(e){}
-    const dirUrl = "https://api.github.com/repos/" + SCORES_OWNER + "/" + SCORES_REPO + "/contents/scores?t=" + Date.now();
-    const dirResp = await fetch(dirUrl, {cache:"no-store", headers:{
-      "Accept":"application/vnd.github+json",
-      "Authorization":"token " + SCORE_TOKEN
-    }});
-    if(!dirResp.ok) throw new Error("dir " + dirResp.status);
-    const dir = await dirResp.json();
-    const files = (Array.isArray(dir) ? dir : [])
-      .filter(f => f.type === "file" && /\.json$/i.test(f.name) && f.name.charAt(0) !== "_")
-      .map(f => ({name: f.name, sha: f.sha, url: f.download_url}))
-      .filter(f => f.url);
+    }
 
-    const got = await poolAll(files, async f => {
-      try{
-        const raw = await fetchText(f.url);
-        const obj = JSON.parse(raw);
-        obj._file = f.name;
-        obj._sha = f.sha;
-        return obj;
-      }catch(e){ return null; }
-    }, 6);
-    return got.filter(Boolean);
+    // 目录为空：确实一条成绩都没有
+    if(dirNames.size === 0) return [];
+
+    // 读聚合（失败不致命，下面会全量补读）
+    let agg = [];
+    try{ agg = await loadAggregate(); }catch(e){ agg = []; }
+
+    // ★ 关键：只保留目录中真实存在的记录（过滤掉聚合里已删文件的残留）
+    const seen = new Set();
+    const kept = [];
+    (Array.isArray(agg) ? agg : []).forEach(x => {
+      const f = String((x && x._file) || "");
+      if(f && dirNames.has(f) && !seen.has(f)){
+        seen.add(f);
+        kept.push(x);
+      }
+    });
+
+    // 目录里有、聚合里没有的 → 补读这些单文件（聚合滞后/新增）
+    const missing = [...dirNames].filter(f => !seen.has(f));
+    if(missing.length){
+      const extra = await poolAll(missing, async f => {
+        try{
+          const url = "https://api.github.com/repos/" + SCORES_OWNER + "/" + SCORES_REPO
+                    + "/contents/scores/" + encodeURIComponent(f) + "?t=" + Date.now();
+          const r = await fetch(url, {cache:"no-store", headers:{
+            "Accept":"application/vnd.github+json",
+            "Authorization":"token " + SCORE_TOKEN
+          }});
+          if(!r.ok) return null;
+          const j = await r.json();
+          const txt = decodeURIComponent(escape(atob(String(j.content || "").replace(/\s/g, ""))));
+          const obj = JSON.parse(txt);
+          obj._file = f;
+          obj._sha = j.sha;
+          return obj;
+        }catch(e){ return null; }
+      }, 6);
+      extra.forEach(o => { if(o && o._file) kept.push(o); });
+    }
+
+    return kept;
   }
   async function loadFromJsdelivr(){
     const listUrl = "https://data.jsdelivr.com/v1/package/gh/" + SCORES_OWNER + "/" + SCORES_REPO + "@main/flat";
@@ -1048,6 +1096,14 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     if(!confirm("将删除「" + (p0.name || "匿名") + "」在「" + catName + "」的全部 "
       + targets.length + " 条记录，删除后该人从榜单消失。\n\n此操作不可恢复，确定继续？")) return;
 
+    // 1) 本地先移除 + 记黑名单
+    addTomb(targets.map(x => x._file));
+    const delSet = new Set(targets.map(x => x._file));
+    all = all.filter(x => !delSet.has(x._file));
+    allRaw = allRaw.filter(x => !delSet.has(x._file));
+    render();
+
+    // 2) 删文件
     let ok = 0;
     for(const x of targets){
       try{
@@ -1057,19 +1113,13 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     }
     selected.clear();
 
-    const delSet = new Set(targets.map(x => x._file));
-    all = all.filter(x => !delSet.has(x._file));
-    allRaw = allRaw.filter(x => !delSet.has(x._file));
-    render();
-
-    const aggOk = await removeFromAggregate(targets.map(x => x._file));
+    // 3) 尽力更新聚合（缓存）
+    try{ await removeFromAggregate(targets.map(x => x._file)); }catch(e){}
     clearAdminCache();
-    toast("已删除 " + ok + " / " + targets.length + " 条" + (aggOk ? "" : "（聚合同步失败，请点刷新重试）"));
-    if(aggOk){
-      await refreshFromGithub();
-    }else{
-      render();
-    }
+    toast("已删除 " + ok + " / " + targets.length + " 条");
+
+    // 4) 以目录为准重读
+    await refreshFromGithub();
   }
 
   async function deleteSelected(){
@@ -1091,33 +1141,30 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     }
     if(!confirm(msg)) return;
 
-    let ok = 0;
-    const doneFiles = [];
-    for(const x of targets){
-      try{
-        const r = await deleteScore(x._file, x._sha);
-        if(r && r.ok){ ok++; doneFiles.push(x._file); }
-        else if(r && r.status === 404){ ok++; doneFiles.push(x._file); }  // 已不存在也算成功
-      }catch(e){}
-    }
-    selected.clear();
-
-    // 1) 记入删除黑名单：永久生效，任何来源的数据都不会再显示它们
-    addTomb(targets.map(x => x._file));
-
-    // 2) 本地先移除，界面立刻反映（不等网络往返）
+    // 1) 本地先移除 + 记黑名单：界面立刻反映，且本机永不复活
     addTomb(targets.map(x => x._file));
     const delSet = new Set(targets.map(x => x._file));
     all = all.filter(x => !delSet.has(x._file));
     allRaw = allRaw.filter(x => !delSet.has(x._file));
     render();
 
-    // 同步聚合摘要
-    const aggOk = await removeFromAggregate(targets.map(x => x._file));
+    // 2) 逐个删文件
+    let ok = 0;
+    for(const x of targets){
+      try{
+        const r = await deleteScore(x._file, x._sha);
+        if(r && (r.ok || r.status === 404)) ok++;
+      }catch(e){}
+    }
+    selected.clear();
+
+    // 3) 尽力更新聚合（只是加速缓存，失败也不影响正确性）
+    try{ await removeFromAggregate(targets.map(x => x._file)); }catch(e){}
     clearAdminCache();
 
     toast("已删除 " + ok + " / " + targets.length + " 条");
-    // 无论聚合是否同步成功，都做一次「以文件为准」的自愈，确保幽灵记录被清掉
+
+    // 4) 以目录为准重读：已删文件不在目录里，自然消失
     await refreshFromGithub();
   }
 
