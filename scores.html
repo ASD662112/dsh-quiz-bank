@@ -834,10 +834,77 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     }
   }
 
+
+  /* 以「实际文件目录」为准校验聚合，清理幽灵记录（文件已删但聚合里还在）。
+     返回 {fixed: 清理条数, ok: 是否成功} */
+  async function reconcileAggregate(){
+    try{
+      // 1) 取目录清单
+      const dr = await fetch("https://api.github.com/repos/" + SCORES_OWNER + "/" + SCORES_REPO + "/contents/scores?t=" + Date.now(), {cache:"no-store", headers:{
+        "Accept":"application/vnd.github+json",
+        "Authorization":"token " + SCORE_TOKEN
+      }});
+      if(!dr.ok) return {fixed:0, ok:false};
+      const dir = await dr.json();
+      const files = new Set((Array.isArray(dir) ? dir : [])
+        .filter(f => f.type === "file" && /\.json$/i.test(f.name) && f.name.charAt(0) !== "_")
+        .map(f => f.name));
+
+      // 2) 读聚合
+      for(let attempt = 0; attempt < 3; attempt++){
+        const gr = await fetch(AGG_URL + "?t=" + Date.now(), {cache:"no-store", headers:{
+          "Accept":"application/vnd.github+json",
+          "Authorization":"token " + SCORE_TOKEN
+        }});
+        if(!gr.ok) return {fixed:0, ok:false};
+        const gj = await gr.json();
+        let arr = [];
+        try{
+          arr = JSON.parse(decodeURIComponent(escape(atob(String(gj.content || "").replace(/\s/g, "")))));
+        }catch(e){ return {fixed:0, ok:false}; }
+        if(!Array.isArray(arr)) return {fixed:0, ok:false};
+
+        const kept = arr.filter(x => x && files.has(String(x._file || "")));
+        const removed = arr.length - kept.length;
+        if(removed === 0) return {fixed:0, ok:true};
+
+        // 3) 写回清理后的聚合
+        let wr = null;
+        try{
+          wr = await fetch(AGG_URL, {
+            method: "PUT",
+            headers: {
+              "Authorization": "token " + SCORE_TOKEN,
+              "Accept": "application/vnd.github+json",
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              message: "清理聚合幽灵记录（" + removed + " 条）" + (attempt ? " 重试" + attempt : ""),
+              content: btoa(unescape(encodeURIComponent(JSON.stringify(kept)))),
+              sha: gj.sha
+            })
+          });
+        }catch(netErr){
+          await new Promise(r => setTimeout(r, 300 + attempt * 400));
+          continue;
+        }
+        if(wr.ok) return {fixed:removed, ok:true};
+        if(wr.status === 409 || wr.status === 422 || wr.status >= 500){
+          await new Promise(r => setTimeout(r, 250 + attempt * 350));
+          continue;
+        }
+        return {fixed:0, ok:false};
+      }
+      return {fixed:0, ok:false};
+    }catch(e){ return {fixed:0, ok:false}; }
+  }
+
   // 删除后用：只从 GitHub 实时源加载，避免 jsDelivr 缓存让已删记录复活
   async function refreshFromGithub(){
     $("#rank-list").innerHTML = '<div class="loading">加载中…</div>';
     try{
+      // 先自愈：清理聚合里「文件已删」的幽灵记录，再读数据
+      try{ await reconcileAggregate(); }catch(e){}
       const fresh = await loadFromGithub();
       allRaw = Array.isArray(fresh) ? fresh.slice() : [];
       all = dedupeBest(fresh);
@@ -970,14 +1037,9 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     const aggOk = await removeFromAggregate(targets.map(x => x._file));
     clearAdminCache();
 
-    toast("已删除 " + ok + " / " + targets.length + " 条" + (aggOk ? "" : "（聚合同步失败，请点刷新重试）"));
-
-    // 3) 聚合成功则重读确认；失败则保留本地删除结果，不把数据"复活"
-    if(aggOk){
-      await refreshFromGithub();
-    }else{
-      render();
-    }
+    toast("已删除 " + ok + " / " + targets.length + " 条");
+    // 无论聚合是否同步成功，都做一次「以文件为准」的自愈，确保幽灵记录被清掉
+    await refreshFromGithub();
   }
 
   async function deleteAll(){
@@ -997,12 +1059,8 @@ input,textarea,select,[contenteditable="true"],.allow-select,
 
     const aggOk2 = await removeFromAggregate(targets.map(x => x._file));
     clearAdminCache();
-    toast("已删除 " + ok + " / " + targets.length + " 条" + (aggOk2 ? "" : "（聚合同步失败，请点刷新重试）"));
-    if(aggOk2){
-      await refreshFromGithub();
-    }else{
-      render();
-    }
+    toast("已删除 " + ok + " / " + targets.length + " 条");
+    await refreshFromGithub();
   }
 
   /* ---------- 导出当前界面为图片（纯 Canvas，无外部依赖） ---------- */
@@ -1361,7 +1419,14 @@ input,textarea,select,[contenteditable="true"],.allow-select,
   if(bdp) bdp.addEventListener("click", deletePerson);
   $("#btn-del-all").addEventListener("click", deleteAll);
 
-  refresh();
+  // 启动时先自愈一次，清理可能存在的幽灵记录
+  (async () => {
+    try{
+      const r = await reconcileAggregate();
+      if(r && r.fixed) console.log("已清理幽灵记录 " + r.fixed + " 条");
+    }catch(e){}
+    refresh();
+  })();
   setInterval(refresh, 120000); // 每 2 分钟刷新
 })();
 </script>
