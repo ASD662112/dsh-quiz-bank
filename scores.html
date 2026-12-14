@@ -238,7 +238,8 @@ input,textarea,select,[contenteditable="true"],.allow-select,
       "hVVKPw8yi6X1QYDyd6ZCWOnOnkBOA7GM47Mkv47" +
       "m7FaIGRMY7W4bqhPSGpG";
 
-  let all = [];
+  let all = [];       // 去重后（榜单显示用）
+  let allRaw = [];    // 未去重的完整数据（删除时按 科目+姓名 定位全部记录）
   let filter = {cat:"all", grade:"all", mode:"all", time:"all", from:"", to:"", sort:"acc", sortKey:"acc", sortDir:"desc", q:""};
   let manageMode = false;
   let selected = new Set();
@@ -803,6 +804,7 @@ input,textarea,select,[contenteditable="true"],.allow-select,
   async function refresh(){
     const cache = readCache();
     if(cache){
+      allRaw = Array.isArray(cache.list) ? cache.list.slice() : [];
       all = dedupeBest(cache.list);
       render();
       const age = Math.round((Date.now() - cache.ts) / 1000);
@@ -816,6 +818,7 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     }
     try{
       const fresh = await loadScores();
+      allRaw = Array.isArray(fresh) ? fresh.slice() : [];
       all = dedupeBest(fresh);
       writeCache(fresh);
       render();
@@ -836,13 +839,16 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     $("#rank-list").innerHTML = '<div class="loading">加载中…</div>';
     try{
       const fresh = await loadFromGithub();
+      allRaw = Array.isArray(fresh) ? fresh.slice() : [];
       all = dedupeBest(fresh);
       writeCache(fresh);   // 刷新后同步缓存，避免缓存与服务器脱节
       render();
     }catch(e){
       // GitHub 失败时退回双源，至少能显示数据
       try{
-        all = dedupeBest(await loadScores());
+        const fresh2 = await loadScores();
+        allRaw = Array.isArray(fresh2) ? fresh2.slice() : [];
+        all = dedupeBest(fresh2);
         render();
       }catch(e2){
         $("#rank-list").innerHTML = '<div class="empty">加载失败，请稍后重试。</div>';
@@ -852,21 +858,28 @@ input,textarea,select,[contenteditable="true"],.allow-select,
 
 
   /* 把勾选的记录扩展为「同科目 + 同姓名」的全部记录。
-     榜单按 科目+姓名 去重，只删一条时次好记录会顶上，所以删除必须整组进行。 */
+     榜单按 科目+姓名 去重，只删一条时次好记录会顶上，所以删除必须整组进行。
+     ★ 必须在 allRaw（未去重）里查找，all 已被去重、每人每科目只剩 1 条。
+     ★ 严格按 (cat, name) 两个维度匹配，不跨科目：删二维动画不会动影视画面。 */
   function expandToSamePerson(files){
     const sel = new Set(files || []);
-    const picked = all.filter(x => sel.has(x._file));
+    // 勾选的那条可能在 all（去重后），也可能在 allRaw
+    const src = (allRaw && allRaw.length) ? allRaw : all;
+    const picked = src.filter(x => sel.has(x._file));
     if(!picked.length) return [];
-    // 收集要整体删除的 (cat, name) 组合
+    // 收集要整体删除的 (cat, name) 组合 —— 两个维度缺一不可
     const keys = new Set();
     picked.forEach(x => {
-      keys.add(String(x.cat || "") + "||" + String(x.name || "").trim().toLowerCase());
+      const cat = String(x.cat || "");
+      const nm = String(x.name || "").trim().toLowerCase();
+      keys.add(cat + "\u0001" + nm);
     });
-    // 从 all 里找出所有同组记录
     const out = [];
     const seen = new Set();
-    all.forEach(x => {
-      const k = String(x.cat || "") + "||" + String(x.name || "").trim().toLowerCase();
+    src.forEach(x => {
+      const cat = String(x.cat || "");
+      const nm = String(x.name || "").trim().toLowerCase();
+      const k = cat + "\u0001" + nm;
       if(keys.has(k) && x._file && !seen.has(x._file)){
         seen.add(x._file);
         out.push(x);
@@ -906,6 +919,7 @@ input,textarea,select,[contenteditable="true"],.allow-select,
 
     const delSet = new Set(targets.map(x => x._file));
     all = all.filter(x => !delSet.has(x._file));
+    allRaw = allRaw.filter(x => !delSet.has(x._file));
     render();
 
     const aggOk = await removeFromAggregate(targets.map(x => x._file));
@@ -949,6 +963,7 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     // 1) 本地先移除，界面立刻反映（不等网络往返）
     const delSet = new Set(targets.map(x => x._file));
     all = all.filter(x => !delSet.has(x._file));
+    allRaw = allRaw.filter(x => !delSet.has(x._file));
     render();
 
     // 2) 同步聚合摘要
@@ -977,6 +992,7 @@ input,textarea,select,[contenteditable="true"],.allow-select,
 
     // 本地先清空，界面立刻反映
     all = [];
+    allRaw = [];
     render();
 
     const aggOk2 = await removeFromAggregate(targets.map(x => x._file));
