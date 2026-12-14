@@ -3726,6 +3726,11 @@ input,textarea,select,[contenteditable="true"],.allow-select,
 
 
   /* ---------------- 自动上传成绩 ---------------- */
+  /* 允许的姓名名单：只能从这里选，不允许自由输入 */
+  const ROSTER = ["蔡子浩","陈菲菲","陈泓锦","程文杰","邓智文","樊志豪","葛云翔","郭芷含","黄渝东","姜红红","焦佳玲","新浩","雷顺翔","李佳芯","林凤健","林美琪","刘俊卓","刘宛馨","罗世香","罗雅芳","罗跃","聂欢欢","潘淑美","秦茂棋","任年友","任勇杰","沈桂平","孙孝渝","涂珺","夏康淇","熊春冬","徐旗","阳登容","杨华正","杨昆林","余晓龙","袁浩","袁沁","赵霆宇","赵正灏","周杰","周星宇","祖紫菱"];
+  const ROSTER_SET = new Set(ROSTER);
+  function isRosterName(n){ return ROSTER_SET.has(String(n || "").trim()); }
+
   const PROFILE_KEY = "dsh-quiz-profile-v1";   // 上次用过的名字，仅用于输入框预填
 
   /* 本次页面生命周期的姓名：只存在内存里。
@@ -3741,7 +3746,9 @@ input,textarea,select,[contenteditable="true"],.allow-select,
       const raw = localStorage.getItem(PROFILE_KEY);
       if(!raw) return "";
       const o = JSON.parse(raw);
-      return String((o && o.name) || "").trim();
+      const v = String((o && o.name) || "").trim();
+      // 只回填名单内的名字，旧数据里的其它名字直接忽略
+      return (typeof isRosterName === "function" && isRosterName(v)) ? v : "";
     }catch(e){}
     return "";
   }
@@ -3758,34 +3765,45 @@ input,textarea,select,[contenteditable="true"],.allow-select,
 
   /* 姓名闸门：必须填写，无法关闭 */
   let nameGateOpen = false;
+  function nameOptionsHtml(selected){
+    const sel = String(selected || "").trim();
+    let html = '<option value="">— 请选择你的姓名 —</option>';
+    ROSTER.forEach(n => {
+      html += '<option value="' + escapeHtml(n) + '"' + (n === sel ? ' selected' : '') + '>' + escapeHtml(n) + '</option>';
+    });
+    return html;
+  }
   function openNameGate(){
     nameGateOpen = true;
     const pre = getLastUsedName();
+    const preOk = isRosterName(pre) ? pre : "";
     openModal(
       '<div class="score-dialog name-gate">' +
-      '<h3 style="margin:0 0 6px;font-family:var(--serif)">请先填写姓名</h3>' +
+      '<h3 style="margin:0 0 6px;font-family:var(--serif)">请选择你的姓名</h3>' +
       '<p style="color:var(--muted);font-size:12.5px;margin:0 0 16px;line-height:1.7">' +
-        '每次进入题库都需要确认姓名，用于把成绩归到同一个人名下。' +
+        '姓名只能从名单中选择，用于把成绩归到同一个人名下。' +
         '本次练习或考试结束后会自动上传成绩，不会再弹出填写框。</p>' +
       '<label class="sd-label">姓名 <span style="color:var(--red)">*</span>（显示在榜单）</label>' +
-      '<input id="score-name" class="sd-input" value="' + escapeHtml(pre) + '" placeholder="真实姓名或昵称" autocomplete="off">' +
+      '<select id="score-name" class="sd-input">' + nameOptionsHtml(preOk) + '</select>' +
       '<div class="sd-actions">' +
       '<button class="btn primary" id="score-submit" type="button" style="flex:1">确认并开始</button>' +
       '</div></div>');
-    bindScoreInputClear();
     const inp = $("#score-name");
-    if(inp){ inp.focus(); if(pre) inp.select(); }
+    if(inp) inp.focus();
     $("#score-submit").addEventListener("click", submitNameGate);
-    if(inp) inp.addEventListener("keydown", e => {
-      if(e.key === "Enter"){ e.preventDefault(); submitNameGate(); }
-    });
   }
   function submitNameGate(){
     const nm = String(($("#score-name") || {}).value || "").trim();
     if(!nm){
-      toast("请填写姓名");
+      toast("请从名单中选择姓名");
       const el = $("#score-name");
-      if(el){ el.focus(); el.classList.add("sd-err"); }
+      if(el) el.focus();
+      return;
+    }
+    if(!isRosterName(nm)){
+      toast("姓名不在名单内，请重新选择");
+      const el = $("#score-name");
+      if(el){ el.value = ""; el.focus(); }
       return;
     }
     saveProfile(nm);
@@ -3806,19 +3824,19 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     openModal(
       '<div class="score-dialog">' +
       '<h3 style="margin:0 0 4px;font-family:var(--serif)">修改姓名</h3>' +
-      '<p style="color:var(--muted);font-size:12.5px;margin:0 0 14px">榜单按姓名归并同一人的多次成绩，只显示最好的一次。</p>' +
+      '<p style="color:var(--muted);font-size:12.5px;margin:0 0 14px">榜单按姓名归并同一人的多次成绩，只显示最好的一次。姓名只能从名单中选择。</p>' +
       '<label class="sd-label">姓名 <span style="color:var(--red)">*</span></label>' +
-      '<input id="score-name" class="sd-input" value="' + escapeHtml(prof.name || "") + '" placeholder="真实姓名或昵称" autocomplete="off">' +
+      '<select id="score-name" class="sd-input">' + nameOptionsHtml(prof.name || "") + '</select>' +
       '<div class="sd-actions">' +
       '<button class="btn ghost" data-close-modal type="button">取消</button>' +
       '<button class="btn primary" id="score-submit" type="button">保存</button>' +
       '</div></div>');
-    bindScoreInputClear();
     const inp = $("#score-name");
-    if(inp){ inp.focus(); inp.select(); }
+    if(inp) inp.focus();
     $("#score-submit").addEventListener("click", () => {
       const nm = String($("#score-name").value || "").trim();
-      if(!nm){ toast("请填写姓名"); const el = $("#score-name"); if(el){ el.focus(); el.classList.add("sd-err"); } return; }
+      if(!nm){ toast("请从名单中选择姓名"); const el = $("#score-name"); if(el) el.focus(); return; }
+      if(!isRosterName(nm)){ toast("姓名不在名单内，请重新选择"); return; }
       saveProfile(nm);
       closeModal();
       toast("姓名已更新为 " + nm);
