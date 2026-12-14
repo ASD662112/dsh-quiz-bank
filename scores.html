@@ -208,7 +208,8 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     <div class="manage-bar" id="manage-bar">
       <label style="font-size:12.5px;color:var(--red);cursor:pointer"><input type="checkbox" id="ck-all" class="ck"> 全选当前</label>
       <span class="sel-count" id="sel-count">已选 0 项</span>
-      <button class="btn" id="btn-del-sel" type="button">删除所选</button>
+      <button class="btn" id="btn-del-sel" type="button">删除所选（含同一人同科目全部记录）</button>
+      <button class="btn" id="btn-del-person" type="button">删除此人此科目</button>
       <button class="btn" id="btn-del-all" type="button">全部删除</button>
     </div>
     <div id="rank-list"><div class="loading">加载中…</div></div>
@@ -747,6 +748,14 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     const list = filteredList();
     $("#sel-count").textContent = "已选 " + selected.size + " 项";
     $("#btn-del-sel").disabled = selected.size === 0;
+    const bdp2 = $("#btn-del-person");
+    if(bdp2){
+      const exp = selected.size ? expandToSamePerson([...selected]) : [];
+      bdp2.disabled = exp.length === 0;
+      bdp2.textContent = exp.length > selected.size
+        ? "删除此人此科目（" + exp.length + " 条）"
+        : "删除此人此科目";
+    }
     $("#btn-del-all").disabled = list.length === 0;
     $("#ck-all").checked = list.length > 0 && list.every(x => selected.has(x._file));
   }
@@ -841,21 +850,119 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     }
   }
 
-  async function deleteSelected(){
-    if(!selected.size){ toast("请先勾选要删除的成绩"); return; }
-    if(!confirm("确定删除所选 " + selected.size + " 条成绩？此操作不可恢复。")) return;
-    const targets = all.filter(x => selected.has(x._file));
+
+  /* 把勾选的记录扩展为「同科目 + 同姓名」的全部记录。
+     榜单按 科目+姓名 去重，只删一条时次好记录会顶上，所以删除必须整组进行。 */
+  function expandToSamePerson(files){
+    const sel = new Set(files || []);
+    const picked = all.filter(x => sel.has(x._file));
+    if(!picked.length) return [];
+    // 收集要整体删除的 (cat, name) 组合
+    const keys = new Set();
+    picked.forEach(x => {
+      keys.add(String(x.cat || "") + "||" + String(x.name || "").trim().toLowerCase());
+    });
+    // 从 all 里找出所有同组记录
+    const out = [];
+    const seen = new Set();
+    all.forEach(x => {
+      const k = String(x.cat || "") + "||" + String(x.name || "").trim().toLowerCase();
+      if(keys.has(k) && x._file && !seen.has(x._file)){
+        seen.add(x._file);
+        out.push(x);
+      }
+    });
+    return out;
+  }
+
+
+  /* 「删除此人此科目」：勾选任意一条，删掉该人在该科目的所有记录 */
+  async function deletePerson(){
+    if(!selected.size){ toast("请先勾选一条该人的成绩"); return; }
+    const picked = all.filter(x => selected.has(x._file));
+    const targets = expandToSamePerson([...selected]);
+    if(!targets.length){ toast("未找到可删除的记录"); return; }
+
+    // 只允许一次处理一个人 + 一个科目，避免误删
+    const keys = new Set(picked.map(x =>
+      String(x.cat || "") + "||" + String(x.name || "").trim().toLowerCase()));
+    if(keys.size > 1){
+      toast("一次只能删除一个人在一个科目的记录，请只勾选一条");
+      return;
+    }
+    const p0 = picked[0];
+    const catName = (typeof CAT_NAMES !== "undefined" && CAT_NAMES[p0.cat]) || p0.cat || "–";
+    if(!confirm("将删除「" + (p0.name || "匿名") + "」在「" + catName + "」的全部 "
+      + targets.length + " 条记录，删除后该人从榜单消失。\n\n此操作不可恢复，确定继续？")) return;
+
     let ok = 0;
     for(const x of targets){
-      try{ const r = await deleteScore(x._file, x._sha); if(r.ok) ok++; }catch(e){}
+      try{
+        const r = await deleteScore(x._file, x._sha);
+        if(r && (r.ok || r.status === 404)) ok++;
+      }catch(e){}
     }
     selected.clear();
-    // 同步聚合摘要，否则榜单读 _all.json 仍会显示已删除的记录
-    const okFiles = targets.map(x => x._file);
-    const aggOk = await removeFromAggregate(okFiles);
+
+    const delSet = new Set(targets.map(x => x._file));
+    all = all.filter(x => !delSet.has(x._file));
+    render();
+
+    const aggOk = await removeFromAggregate(targets.map(x => x._file));
     clearAdminCache();
-    toast("已删除 " + ok + " / " + targets.length + " 条" + (aggOk ? "" : "（聚合同步失败，请稍后重试刷新）"));
-    await refreshFromGithub();
+    toast("已删除 " + ok + " / " + targets.length + " 条" + (aggOk ? "" : "（聚合同步失败，请点刷新重试）"));
+    if(aggOk){
+      await refreshFromGithub();
+    }else{
+      render();
+    }
+  }
+
+  async function deleteSelected(){
+    if(!selected.size){ toast("请先勾选要删除的成绩"); return; }
+    const picked = all.filter(x => selected.has(x._file));
+    const targets = expandToSamePerson([...selected]);
+
+    // 若扩展后条目多于勾选数，明确告知会连带删除同一人的其它记录
+    let msg = "确定删除所选 " + picked.length + " 条成绩？";
+    if(targets.length > picked.length){
+      const who = picked.map(x => (x.name || "匿名") + "（" + (CAT_NAMES[x.cat] || x.cat || "–") + "）");
+      msg = "榜单按「科目 + 姓名」只显示最好的一条，仅删单条时同一人的其它记录会立刻顶上来。\n\n"
+          + "将删除 " + [...new Set(who)].join("、") + " 在该科目的全部 " + targets.length + " 条记录，"
+          + "删除后该人从榜单消失。\n\n此操作不可恢复，确定继续？";
+    }else{
+      msg += "此操作不可恢复。";
+    }
+    if(!confirm(msg)) return;
+
+    let ok = 0;
+    const doneFiles = [];
+    for(const x of targets){
+      try{
+        const r = await deleteScore(x._file, x._sha);
+        if(r && r.ok){ ok++; doneFiles.push(x._file); }
+        else if(r && r.status === 404){ ok++; doneFiles.push(x._file); }  // 已不存在也算成功
+      }catch(e){}
+    }
+    selected.clear();
+
+    // 1) 本地先移除，界面立刻反映（不等网络往返）
+    const delSet = new Set(targets.map(x => x._file));
+    all = all.filter(x => !delSet.has(x._file));
+    render();
+
+    // 2) 同步聚合摘要
+    const aggOk = await removeFromAggregate(targets.map(x => x._file));
+    clearAdminCache();
+
+    toast("已删除 " + ok + " / " + targets.length + " 条" + (aggOk ? "" : "（聚合同步失败，请点刷新重试）"));
+
+    // 3) 聚合成功则重读确认；失败则保留本地删除结果，不把数据"复活"
+    if(aggOk){
+      await refreshFromGithub();
+    }else{
+      render();
+    }
   }
 
   async function deleteAll(){
@@ -867,11 +974,19 @@ input,textarea,select,[contenteditable="true"],.allow-select,
       try{ const r = await deleteScore(x._file, x._sha); if(r.ok) ok++; }catch(e){}
     }
     selected.clear();
-    const okFiles2 = targets.map(x => x._file);
-    const aggOk2 = await removeFromAggregate(okFiles2);
+
+    // 本地先清空，界面立刻反映
+    all = [];
+    render();
+
+    const aggOk2 = await removeFromAggregate(targets.map(x => x._file));
     clearAdminCache();
-    toast("已删除 " + ok + " / " + targets.length + " 条" + (aggOk2 ? "" : "（聚合同步失败，请稍后重试刷新）"));
-    await refreshFromGithub();
+    toast("已删除 " + ok + " / " + targets.length + " 条" + (aggOk2 ? "" : "（聚合同步失败，请点刷新重试）"));
+    if(aggOk2){
+      await refreshFromGithub();
+    }else{
+      render();
+    }
   }
 
   /* ---------- 导出当前界面为图片（纯 Canvas，无外部依赖） ---------- */
@@ -1226,6 +1341,8 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     render();
   });
   $("#btn-del-sel").addEventListener("click", deleteSelected);
+  const bdp = $("#btn-del-person");
+  if(bdp) bdp.addEventListener("click", deletePerson);
   $("#btn-del-all").addEventListener("click", deleteAll);
 
   refresh();
