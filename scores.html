@@ -763,16 +763,64 @@ input,textarea,select,[contenteditable="true"],.allow-select,
 
   const CACHE_KEY = "dsh-scores-admin-cache-v1";
 
+  /* ---------- 删除黑名单（tombstone）----------
+     删除过的成绩永久记在这里，任何数据加载后都过滤掉。
+     这样即使服务器/缓存返回旧数据，已删记录也不会再显示。 */
+  const TOMB_KEY = "dsh-scores-deleted-v1";
+
+  function readTomb(){
+    try{
+      const raw = localStorage.getItem(TOMB_KEY);
+      const a = raw ? JSON.parse(raw) : [];
+      return Array.isArray(a) ? a.filter(x => typeof x === "string" && x) : [];
+    }catch(e){ return []; }
+  }
+  function writeTomb(list){
+    try{
+      const uniq = [...new Set((list || []).filter(x => typeof x === "string" && x))];
+      // 只保留最近 2000 条，避免无限增长
+      localStorage.setItem(TOMB_KEY, JSON.stringify(uniq.slice(-2000)));
+    }catch(e){}
+  }
+  function addTomb(files){
+    const cur = readTomb();
+    const set = new Set(cur);
+    (files || []).forEach(f => { if(f) set.add(String(f)); });
+    writeTomb([...set]);
+  }
+  /* 过滤：剔除黑名单里的记录 */
+  function applyTomb(list){
+    if(!Array.isArray(list)) return [];
+    const tomb = new Set(readTomb());
+    if(!tomb.size) return list;
+    return list.filter(x => x && !tomb.has(String(x._file || "")));
+  }
+  /* 与服务器目录比对：文件已不存在的保留黑名单；文件又出现的移出黑名单 */
+  function pruneTomb(dirFiles){
+    try{
+      const tomb = readTomb();
+      if(!tomb.length) return 0;
+      const files = new Set((dirFiles || []).map(f => String(f)));
+      const kept = tomb.filter(f => !files.has(f));   // 文件确实不存在 → 保留
+      const removed = tomb.length - kept.length;      // 文件又出现 → 移出黑名单
+      if(removed > 0) writeTomb(kept);
+      return removed;
+    }catch(e){ return 0; }
+  }
+
+
+
   function readCache(){
     try{
       const raw = localStorage.getItem(CACHE_KEY);
       if(!raw) return null;
       const o = JSON.parse(raw);
       if(!o || !Array.isArray(o.list) || !o.list.length) return null;
-      // 缓存条目过少时不可信（多为"交卷即本地可见"写入的单条），
-      // 直接走网络加载，避免误显示成"榜单只有 1 人"
-      if(o.list.length < 3 && !o.warm) return null;
-      return o;
+      // 过滤掉已删除的记录（黑名单），防止缓存里的旧数据复活
+      const filtered = applyTomb(o.list);
+      if(!filtered.length) return null;
+      if(filtered.length < 3 && !o.warm) return null;
+      return {ts: o.ts, warm: o.warm, list: filtered};
     }catch(e){}
     return null;
   }
@@ -782,12 +830,16 @@ input,textarea,select,[contenteditable="true"],.allow-select,
   function writeCache(fresh){
     try{
       const old = readCache();
-      const freshList = Array.isArray(fresh) ? fresh.slice() : [];
+      const tomb = new Set(readTomb());
+      const freshList = (Array.isArray(fresh) ? fresh.slice() : [])
+        .filter(x => x && !tomb.has(String(x._file || "")));
       const keyOf = x => String(x && (x._file || x.id || "")) + "|" + String(x && (x.name || ""));
       const have = new Set(freshList.map(keyOf));
       if(old && Array.isArray(old.list)){
         old.list.forEach(x => {
           if(!x) return;
+          // 黑名单里的绝不写回缓存
+          if(tomb.has(String(x._file || ""))) return;
           const k = keyOf(x);
           if(have.has(k)) return;
           // 本地有、服务器没有：仅当是最近 10 分钟内提交的才保留
@@ -798,7 +850,11 @@ input,textarea,select,[contenteditable="true"],.allow-select,
           }
         });
       }
-      localStorage.setItem(CACHE_KEY, JSON.stringify({ts: Date.now(), list: freshList}));
+      localStorage.setItem(CACHE_KEY, JSON.stringify({
+        ts: Date.now(),
+        warm: freshList.length >= 3,
+        list: freshList
+      }));
     }catch(e){}
   }
   async function refresh(){
@@ -817,7 +873,7 @@ input,textarea,select,[contenteditable="true"],.allow-select,
       $("#rank-list").innerHTML = '<div class="loading">加载中…</div>';
     }
     try{
-      const fresh = await loadScores();
+      const fresh = applyTomb(await loadScores());
       allRaw = Array.isArray(fresh) ? fresh.slice() : [];
       all = dedupeBest(fresh);
       writeCache(fresh);
@@ -846,9 +902,12 @@ input,textarea,select,[contenteditable="true"],.allow-select,
       }});
       if(!dr.ok) return {fixed:0, ok:false};
       const dir = await dr.json();
-      const files = new Set((Array.isArray(dir) ? dir : [])
+      const fileList = (Array.isArray(dir) ? dir : [])
         .filter(f => f.type === "file" && /\.json$/i.test(f.name) && f.name.charAt(0) !== "_")
-        .map(f => f.name));
+        .map(f => f.name);
+      const files = new Set(fileList);
+      // 顺带修剪黑名单：文件又出现的移出黑名单
+      try{ pruneTomb(fileList); }catch(e){}
 
       // 2) 读聚合
       for(let attempt = 0; attempt < 3; attempt++){
@@ -905,7 +964,9 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     try{
       // 先自愈：清理聚合里「文件已删」的幽灵记录，再读数据
       try{ await reconcileAggregate(); }catch(e){}
-      const fresh = await loadFromGithub();
+      const raw = await loadFromGithub();
+      // 过滤删除黑名单，确保已删记录不会再出现
+      const fresh = applyTomb(raw);
       allRaw = Array.isArray(fresh) ? fresh.slice() : [];
       all = dedupeBest(fresh);
       writeCache(fresh);   // 刷新后同步缓存，避免缓存与服务器脱节
@@ -913,7 +974,7 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     }catch(e){
       // GitHub 失败时退回双源，至少能显示数据
       try{
-        const fresh2 = await loadScores();
+        const fresh2 = applyTomb(await loadScores());
         allRaw = Array.isArray(fresh2) ? fresh2.slice() : [];
         all = dedupeBest(fresh2);
         render();
@@ -1027,13 +1088,17 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     }
     selected.clear();
 
-    // 1) 本地先移除，界面立刻反映（不等网络往返）
+    // 1) 记入删除黑名单：永久生效，任何来源的数据都不会再显示它们
+    addTomb(targets.map(x => x._file));
+
+    // 2) 本地先移除，界面立刻反映（不等网络往返）
+    addTomb(targets.map(x => x._file));
     const delSet = new Set(targets.map(x => x._file));
     all = all.filter(x => !delSet.has(x._file));
     allRaw = allRaw.filter(x => !delSet.has(x._file));
     render();
 
-    // 2) 同步聚合摘要
+    // 同步聚合摘要
     const aggOk = await removeFromAggregate(targets.map(x => x._file));
     clearAdminCache();
 
@@ -1052,6 +1117,8 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     }
     selected.clear();
 
+    // 记入删除黑名单
+    addTomb(targets.map(x => x._file));
     // 本地先清空，界面立刻反映
     all = [];
     allRaw = [];
