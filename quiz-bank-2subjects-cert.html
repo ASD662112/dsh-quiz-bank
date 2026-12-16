@@ -634,7 +634,8 @@ kbd{
 
 .quiz-actions{
   display:flex;align-items:center;justify-content:space-between;gap:14px;
-  margin-top:22px;position:sticky;bottom:18px;z-index:20;
+  margin-top:22px;
+  position:static;          /* 永不浮动，避免遮挡答题反馈 */
   padding:10px 0;
 }
 .quiz-actions .btn{padding:12px 26px;box-shadow:0 6px 18px -10px rgba(23,24,28,.5)}
@@ -897,7 +898,7 @@ kbd{
   .qtext{margin:20px 0 22px;font-size:18.5px}
   .option{padding:13px 14px;font-size:14.5px;gap:11px}
   .opt-key{width:26px;height:26px;border-radius:7px}
-  .quiz-actions{bottom:10px}
+  /* bottom 偏移已无用（翻题栏为静态流） */
   .quiz-actions .btn{padding:11px 20px;font-size:13.5px}
   .answers-main{padding:18px 14px 70px}
   .answers-filters{padding:16px 14px}
@@ -2738,13 +2739,17 @@ body[data-mode] .modal *{
     window.addEventListener("wheel", mark, {passive:true});
   })();
 
-  function isMobileWidth(){
-    return window.matchMedia && window.matchMedia("(max-width: 640px)").matches;
+  /* 是否需要在选完答案后自动把翻题栏滚进视野。
+     桌面窄窗口同样会遇到按钮被顶出屏幕，所以不限定手机宽度，
+     只在超宽屏（>1100px，一屏足够放下整题）时跳过。 */
+  function needAutoReveal(){
+    if(!window.matchMedia) return true;
+    return !window.matchMedia("(min-width: 1101px)").matches;
   }
 
   /* 把翻题栏滚到视口内；用户刚手动滚动过就跳过，避免抢操作 */
   function revealQuizActions(opts){
-    if(!isMobileWidth()) return;
+    if(!needAutoReveal()) return;
     if(Date.now() - lastUserScrollTs < 900) return;   // 用户正在滚动，不打扰
 
     const bar = document.querySelector(".quiz-actions");
