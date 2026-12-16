@@ -971,6 +971,119 @@ input,textarea,select,[contenteditable="true"],.allow-select,
 .sd-q,.sd-a,.score-detail .sd-item,.sb-table td,.modal-card p,.modal-card h3{
   -webkit-user-select:text;-moz-user-select:text;-ms-user-select:text;user-select:text;
 }
+
+/* ================= 动画系统（答题界面除外） ================= */
+:root{
+  --ease-out:cubic-bezier(.22,1,.36,1);
+  --ease-spring:cubic-bezier(.34,1.56,.64,1);
+  --dur:.3s;
+}
+@keyframes qFadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@keyframes qFadeIn{from{opacity:0}to{opacity:1}}
+@keyframes qRiseIn{from{opacity:0;transform:translateY(24px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes qPopIn{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+@keyframes qSlideDown{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+@keyframes qShimmer{0%{background-position:-320px 0}100%{background-position:320px 0}}
+@keyframes qSpin{to{transform:rotate(360deg)}}
+
+/* ---------- 1) 非答题视图：入场动画 ---------- */
+.view:not(#view-quiz){animation:qFadeUp .42s var(--ease-out) both}
+.view:not(#view-quiz) > header{animation:qFadeUp .46s var(--ease-out) both;animation-delay:.03s}
+
+/* 主题卡片依次浮现（JS 动态生成，用子元素选择器） */
+#theme-grid > *{animation:qRiseIn .52s var(--ease-out) both}
+#theme-grid > *:nth-child(1){animation-delay:.05s}
+#theme-grid > *:nth-child(2){animation-delay:.11s}
+#theme-grid > *:nth-child(3){animation-delay:.17s}
+#theme-grid > *:nth-child(4){animation-delay:.23s}
+
+/* 首页模式卡片依次浮现 */
+#view-home .mode{animation:qRiseIn .5s var(--ease-out) both}
+#view-home .mode:nth-child(1){animation-delay:.05s}
+#view-home .mode:nth-child(2){animation-delay:.10s}
+#view-home .mode:nth-child(3){animation-delay:.15s}
+#view-home .mode:nth-child(4){animation-delay:.20s}
+#view-home .mode:nth-child(5){animation-delay:.25s}
+#view-home .hero{animation:qFadeUp .48s var(--ease-out) both}
+#view-home .stat{animation:qRiseIn .44s var(--ease-out) both}
+#view-home .stat:nth-child(1){animation-delay:.06s}
+#view-home .stat:nth-child(2){animation-delay:.10s}
+#view-home .stat:nth-child(3){animation-delay:.14s}
+#view-home .stat:nth-child(4){animation-delay:.18s}
+
+/* 结果页 */
+#view-result .ring,
+#view-result .score-ring{animation:qPopIn .55s var(--ease-spring) both;animation-delay:.08s}
+#view-result .rstat{animation:qRiseIn .45s var(--ease-out) both}
+#view-result .rstat:nth-child(1){animation-delay:.14s}
+#view-result .rstat:nth-child(2){animation-delay:.19s}
+#view-result .rstat:nth-child(3){animation-delay:.24s}
+#view-result .rstat:nth-child(4){animation-delay:.29s}
+#view-result .wrong-item{animation:qFadeIn .35s var(--ease-out) both}
+
+/* 榜单 / 搜索 / 错题本 / 统计：列表项依次浮现 */
+#view-scoreboard .sb-row,
+#view-search .si-item,
+#view-wrongbook .wb-item,
+#view-stats .stat-card{animation:qRiseIn .42s var(--ease-out) both}
+#view-scoreboard .sb-row:nth-child(1),
+#view-search .si-item:nth-child(1),
+#view-wrongbook .wb-item:nth-child(1),
+#view-stats .stat-card:nth-child(1){animation-delay:.04s}
+#view-scoreboard .sb-row:nth-child(2),
+#view-search .si-item:nth-child(2),
+#view-wrongbook .wb-item:nth-child(2),
+#view-stats .stat-card:nth-child(2){animation-delay:.08s}
+#view-scoreboard .sb-row:nth-child(3),
+#view-search .si-item:nth-child(3),
+#view-wrongbook .wb-item:nth-child(3),
+#view-stats .stat-card:nth-child(3){animation-delay:.12s}
+#view-scoreboard .sb-row:nth-child(4),
+#view-search .si-item:nth-child(4),
+#view-wrongbook .wb-item:nth-child(4),
+#view-stats .stat-card:nth-child(4){animation-delay:.16s}
+#view-scoreboard .sb-row:nth-child(n+5),
+#view-search .si-item:nth-child(n+5),
+#view-wrongbook .wb-item:nth-child(n+5),
+#view-stats .stat-card:nth-child(n+5){animation-delay:.20s}
+
+/* ---------- 2) 交互反馈（全局，但答题区禁用） ---------- */
+.btn,.chip,.icon-btn,.mode,.toolbtn{transition:transform .13s var(--ease-spring),
+  background var(--dur) var(--ease-out),border-color var(--dur) var(--ease-out),
+  color var(--dur) var(--ease-out),box-shadow var(--dur) var(--ease-out)}
+.btn:active,.chip:active,.icon-btn:active{transform:scale(.955)}
+#view-home .mode:hover,#theme-grid > *:hover{transform:translateY(-3px);
+  box-shadow:0 14px 30px -18px rgba(23,24,28,.45)}
+
+/* 弹窗 / Toast / 遮罩 */
+.modal{animation:qFadeIn .2s var(--ease-out) both}
+.modal-card{animation:qPopIn .32s var(--ease-spring) both}
+.toast{transition:opacity .26s var(--ease-out),transform .26s var(--ease-spring)}
+
+/* 加载微光 */
+.loading{background:linear-gradient(90deg,var(--line) 25%,var(--paper-3) 50%,var(--line) 75%);
+  background-size:640px 100%;animation:qShimmer 1.2s linear infinite}
+
+/* ---------- 3) ★ 答题界面：彻底关闭所有动画 ★ ---------- */
+#view-quiz,
+#view-quiz *{
+  animation:none !important;
+  transition:none !important;
+  transform:none !important;
+}
+/* 答题卡弹窗也不做动画（它在答题过程中打开） */
+body[data-mode] .modal,
+body[data-mode] .modal-card,
+body[data-mode] .modal *{
+  animation:none !important;
+  transition:none !important;
+}
+
+/* ---------- 4) 无障碍：尊重减少动态效果 ---------- */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms !important;animation-iteration-count:1 !important;
+    transition-duration:.001ms !important;scroll-behavior:auto !important}
+}
 </style>
 </head>
 <body>
