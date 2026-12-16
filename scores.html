@@ -204,6 +204,12 @@ input,textarea,select,[contenteditable="true"],.allow-select,
         <span class="g-label">至</span>
         <input type="date" id="date-to" class="date-in">
       </span>
+      <span class="g-label" style="margin-left:6px">日期</span>
+      <select class="sort" id="sb-day">
+        <option value="all">全部日期</option>
+        <option value="today">今天</option>
+        <option value="yesterday">昨天</option>
+      </select>
     </div>
     <div class="manage-bar" id="manage-bar">
       <label style="font-size:12.5px;color:var(--red);cursor:pointer"><input type="checkbox" id="ck-all" class="ck"> 全选当前</label>
@@ -240,7 +246,7 @@ input,textarea,select,[contenteditable="true"],.allow-select,
 
   let all = [];       // 去重后（榜单显示用）
   let allRaw = [];    // 未去重的完整数据（删除时按 科目+姓名 定位全部记录）
-  let filter = {cat:"all", grade:"all", mode:"all", time:"all", from:"", to:"", sort:"acc", sortKey:"acc", sortDir:"desc", q:""};
+  let filter = {cat:"all", grade:"all", mode:"all", time:"all", day:"all", from:"", to:"", sort:"acc", sortKey:"acc", sortDir:"desc", q:""};
   let manageMode = false;
   let selected = new Set();
 
@@ -305,6 +311,19 @@ input,textarea,select,[contenteditable="true"],.allow-select,
 
   // 连续名次 1..N（正确率降序 → 答对数降序 → 用时升序）
   // 同科目 + 同姓名 只保留最好的一条：答题情况(答对数) > 正确率 > 用时短 > 提交早
+  /* 取记录所属日期键 YYYY-MM-DD（本地时区） */
+  function dayKey(ts){
+    const t = Number(ts);
+    if(!t || !isFinite(t)) return "0000-00-00";
+    const d = new Date(t);
+    const p = n => String(n).padStart(2, "0");
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+  }
+  /* 今天的日期键 */
+  function todayKey(){
+    return dayKey(Date.now());
+  }
+
   function isBetterRecord(a, b){
     const ca = sNum(a.correct), cb = sNum(b.correct);
     if(ca !== cb) return ca > cb;                 // 1) 答题情况：答对多者优
@@ -314,10 +333,14 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     if(ua !== ub) return ua < ub;                 // 3) 用时：短者优
     return sNum(a.ts) < sNum(b.ts);               // 4) 提交时间：早者优
   }
+  /* 去重：同一天 + 同一科目 + 同一人 只保留最好一条。
+     ★ 必须带日期：否则 245 题的旧记录会盖掉今天 60 题的记录。 */
   function dedupeBest(list){
     const map = new Map();
     for(const x of list){
-      const key = String(x.cat || "") + "||" + String(x.name || "匿名").trim().toLowerCase();
+      const key = String(x.cat || "")
+                + "||" + String(x.name || "匿名").trim().toLowerCase()
+                + "||" + dayKey(x.ts);
       const cur = map.get(key);
       if(!cur || isBetterRecord(x, cur)) map.set(key, x);
     }
@@ -367,6 +390,7 @@ input,textarea,select,[contenteditable="true"],.allow-select,
       case "rank":  return list.slice().sort((a,b) => (a._rank||0) - (b._rank||0));
       case "name":  return sortBy(x => String(x.name || "匿名"), asc, list);
       case "cat":   return sortBy(x => String(CAT_NAMES[x.cat] || x.cat || ""), asc, list);
+      case "day":   return sortBy(x => dayKey(x.ts), asc, list);
       case "acc":   return sortBy(x => sNum(x.acc), asc, list);
       case "ratio": return sortBy(x => sNum(x.correct), asc, list);
       case "used":  return sortBy(x => sNum(x.used), asc, list);
@@ -381,6 +405,15 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     if(filter.grade !== "all") list = list.filter(x => gradeOf(x.acc || 0) === filter.grade);
     if(filter.mode !== "all") list = list.filter(x => (x.mode || "") === filter.mode);
     list = list.filter(x => inTimeRange(x.ts));
+    if(filter.day && filter.day !== "all"){
+      if(filter.day === "today") list = list.filter(x => dayKey(x.ts) === todayKey());
+      else if(filter.day === "yesterday"){
+        const y = dayKey(Date.now() - 86400000);
+        list = list.filter(x => dayKey(x.ts) === y);
+      }else{
+        list = list.filter(x => dayKey(x.ts) === filter.day);
+      }
+    }
     if(filter.q){
       const q = filter.q.toLowerCase();
       list = list.filter(x => ((x.name || "") + " " + (x.id || "")).toLowerCase().indexOf(q) !== -1);
@@ -684,6 +717,38 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     return r;
   }
 
+  /* 日期下拉：选项由实际数据动态填充 */
+  function rebuildDayOptions(){
+    const sel = $("#sb-day");
+    if(!sel) return;
+    const days = new Set();
+    (allRaw && allRaw.length ? allRaw : all).forEach(x => {
+      const k = dayKey(x && x.ts);
+      if(k && k !== "0000-00-00") days.add(k);
+    });
+    const list = [...days].sort().reverse();          // 新的在前
+    const cur = filter.day || "all";
+    let html = '<option value="all">全部日期</option>'
+             + '<option value="today">今天</option>'
+             + '<option value="yesterday">昨天</option>';
+    list.forEach(d => {
+      html += '<option value="' + d + '">' + d + '</option>';
+    });
+    sel.innerHTML = html;
+    // 尽量保留原选择
+    if(cur && [...sel.options].some(o => o.value === cur)) sel.value = cur;
+    else { sel.value = "all"; filter.day = "all"; }
+  }
+  function bindDaySelect(){
+    const sel = $("#sb-day");
+    if(!sel) return;
+    rebuildDayOptions();
+    sel.addEventListener("change", e => {
+      filter.day = e.target.value;
+      render();
+    });
+  }
+
   function render(){
     computeRanks();
     const list = filteredList();
@@ -732,6 +797,7 @@ input,textarea,select,[contenteditable="true"],.allow-select,
         '<td class="rank">' + (x._rank || (i + 1)) + '</td>' +
         '<td>' + (x.name || "匿名") + '<span class="badge ' + badge + '">' + badgeTxt + '</span></td>' +
         '<td>' + (CAT_NAMES[x.cat] || x.cat || "–") + '</td>' +
+        '<td class="day-cell">' + dayKey(x.ts) + '</td>' +
         '<td class="score">' + accDisp + '%</td>' +
         '<td><div class="bar-cell"><div class="bar ' + cls + '"><i style="width:' + pctW + '%"></i></div><span class="pct">' + x.correct + '/' + x.total + '</span></div></td>' +
         '<td>' + fmtDur(x.used) + '</td>' +
@@ -741,8 +807,8 @@ input,textarea,select,[contenteditable="true"],.allow-select,
 
     const sortTh = (k, label) => '<th class="sortable" data-sk="' + k + '">' + label + '<span class="arw">↕</span></th>';
     const head = manageMode
-      ? '<tr><th style="width:32px"><input type="checkbox" id="ck-all-inline" class="ck"></th>' + sortTh("rank","名次") + sortTh("name","姓名") + sortTh("cat","科目") + sortTh("acc","正确率") + sortTh("ratio","答题情况") + sortTh("used","用时") + sortTh("ts","提交时间") + '</tr>'
-      : '<tr>' + sortTh("rank","名次") + sortTh("name","姓名") + sortTh("cat","科目") + sortTh("acc","正确率") + sortTh("ratio","答题情况") + sortTh("used","用时") + sortTh("ts","提交时间") + '</tr>';
+      ? '<tr><th style="width:32px"><input type="checkbox" id="ck-all-inline" class="ck"></th>' + sortTh("rank","名次") + sortTh("name","姓名") + sortTh("cat","科目") + sortTh("day","日期") + sortTh("acc","正确率") + sortTh("ratio","答题情况") + sortTh("used","用时") + sortTh("ts","提交时间") + '</tr>'
+      : '<tr>' + sortTh("rank","名次") + sortTh("name","姓名") + sortTh("cat","科目") + sortTh("day","日期") + sortTh("acc","正确率") + sortTh("ratio","答题情况") + sortTh("used","用时") + sortTh("ts","提交时间") + '</tr>';
 
     $("#rank-list").innerHTML = '<table><thead>' + head + '</thead><tbody>' + rows + '</tbody></table>';
 
@@ -1043,6 +1109,7 @@ input,textarea,select,[contenteditable="true"],.allow-select,
       allRaw = Array.isArray(fresh) ? fresh.slice() : [];
       all = dedupeBest(fresh);
       writeCache(fresh);   // 刷新后同步缓存，避免缓存与服务器脱节
+      try{ rebuildDayOptions(); }catch(e){}
       render();
     }catch(e){
       // GitHub 失败时退回双源，至少能显示数据
@@ -1577,6 +1644,7 @@ input,textarea,select,[contenteditable="true"],.allow-select,
       refresh();
     }
   })();
+  bindDaySelect();
   setInterval(refresh, 120000); // 每 2 分钟刷新
 })();
 </script>
