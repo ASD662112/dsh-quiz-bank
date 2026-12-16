@@ -137,6 +137,24 @@ input,textarea,select,[contenteditable="true"],.allow-select,
 .sd-q,.sd-a,.score-detail .sd-item,.sb-table td,.modal-card p,.modal-card h3{
   -webkit-user-select:text;-moz-user-select:text;-ms-user-select:text;user-select:text;
 }
+
+  /* 行内展开：当天答题记录 */
+  tr.expand-row>td{padding:0 !important;background:var(--paper-2);border-top:none}
+  .expand-box{padding:12px 14px 14px}
+  .expand-head{font-size:12.5px;color:var(--ink-2);margin-bottom:10px}
+  .expand-tip{color:var(--muted);font-size:11.5px;margin-left:6px}
+  .day-rec-list{display:flex;flex-direction:column;gap:7px}
+  .day-rec{border:1px solid var(--line-2);border-radius:9px;padding:9px 11px;cursor:pointer;
+    background:var(--paper-3);transition:border-color .15s,background .15s}
+  .day-rec:hover{border-color:var(--accent);background:#fff}
+  .day-rec.best{border-color:var(--green);background:var(--green-soft)}
+  .dr-line1{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+  .dr-time{font-size:12.5px;font-weight:600;color:var(--ink)}
+  .dr-best{font-size:10.5px;color:var(--green);border:1px solid var(--green);
+    border-radius:999px;padding:0 6px;line-height:1.6}
+  .dr-line2{display:flex;align-items:center;gap:14px;font-size:12px;color:var(--muted)}
+  .dr-score{font-weight:700;color:var(--ink)}
+  .dr-ratio{font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
@@ -249,6 +267,7 @@ input,textarea,select,[contenteditable="true"],.allow-select,
   let filter = {cat:"all", grade:"all", mode:"all", time:"all", day:"all", from:"", to:"", sort:"acc", sortKey:"acc", sortDir:"desc", q:""};
   let manageMode = false;
   let selected = new Set();
+  let expandedKey = "";     // 当前展开的「科目|姓名|日期」键，空表示无展开
 
   function $(s){ return document.querySelector(s); }
   function toast(msg){
@@ -749,6 +768,64 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     });
   }
 
+
+  /* 取「同科目 + 同姓名 + 同一天」的全部记录，按提交时间倒序（最新在上） */
+  function dayRecordsOf(row){
+    const day = dayKey(row.ts);
+    const cat = String(row.cat || "");
+    const nm  = String(row.name || "").trim().toLowerCase();
+    const src = (allRaw && allRaw.length) ? allRaw : all;
+    let list = src.filter(x =>
+      String(x.cat || "") === cat &&
+      String(x.name || "").trim().toLowerCase() === nm &&
+      dayKey(x.ts) === day
+    );
+    if(!list.length) list = [row];
+    list.sort((a, b) => sNum(b.ts) - sNum(a.ts));
+    return list;
+  }
+  /* 行键：科目|姓名|日期 */
+  function rowKeyOf(x){
+    return String(x.cat || "") + "|" + String(x.name || "").trim().toLowerCase() + "|" + dayKey(x.ts);
+  }
+  /* 渲染展开行内容 */
+  function expandRowHtml(row){
+    const list = dayRecordsOf(row);
+    const catName = CAT_NAMES[row.cat] || row.cat || "–";
+    const items = list.map((x, i) => {
+      const acc = Math.round(sNum(x.acc) * 10) / 10;
+      const cls = acc >= 80 ? "good" : acc >= 60 ? "mid" : "bad";
+      const badge = acc >= 80 ? "优秀" : acc >= 60 ? "合格" : "待提升";
+      const modeTxt = ({exam:"模拟考试", practice:"顺序练习", wrong:"错题重练",
+                        review:"背诵", fav:"收藏"})[x.mode] || (x.mode || "–");
+      const isBest = (x._file === row._file);
+      return '<div class="day-rec' + (isBest ? ' best' : '') + '" data-ri="' + i + '">' +
+        '<div class="dr-line1">' +
+          '<span class="dr-time">' + fmtTime(x.ts) + '</span>' +
+          '<span class="badge ' + cls + '">' + badge + '</span>' +
+          (isBest ? '<span class="dr-best">榜单成绩</span>' : '') +
+        '</div>' +
+        '<div class="dr-line2">' +
+          '<span class="dr-mode">' + modeTxt + '</span>' +
+          '<span class="dr-score">' + acc + '%</span>' +
+          '<span class="dr-ratio">' + (x.correct ?? "–") + '/' + (x.total ?? "–") + '</span>' +
+          '<span class="dr-used">用时 ' + fmtDur(x.used) + '</span>' +
+        '</div>' +
+      '</div>';
+    }).join("");
+    const colCount = manageMode ? 8 : 7;
+    return '<tr class="expand-row"><td colspan="' + colCount + '">' +
+      '<div class="expand-box">' +
+        '<div class="expand-head">' +
+          '<b>' + esc(row.name || "匿名") + '</b> · ' + catName + ' · ' + dayKey(row.ts) +
+          ' · 当天共 <b>' + list.length + '</b> 次答题' +
+          '<span class="expand-tip">（榜单只显示最好一条，点下面任意一条看该次答题明细）</span>' +
+        '</div>' +
+        '<div class="day-rec-list">' + items + '</div>' +
+      '</div>' +
+    '</td></tr>';
+  }
+
   function render(){
     computeRanks();
     const list = filteredList();
@@ -792,7 +869,7 @@ input,textarea,select,[contenteditable="true"],.allow-select,
       const ck = manageMode
         ? '<td style="width:32px"><input type="checkbox" class="ck row-ck" data-file="' + (x._file||"") + '"' + (selected.has(x._file) ? " checked" : "") + '></td>'
         : '';
-      return '<tr class="' + rankCls + ' clickable" data-idx="' + i + '">' +
+      return '<tr class="' + rankCls + ' clickable" data-idx="' + i + '" data-key="' + rowKeyOf(x) + '">' +
         ck +
         '<td class="rank">' + (x._rank || (i + 1)) + '</td>' +
         '<td>' + (x.name || "匿名") + '<span class="badge ' + badge + '">' + badgeTxt + '</span></td>' +
@@ -802,7 +879,8 @@ input,textarea,select,[contenteditable="true"],.allow-select,
         '<td><div class="bar-cell"><div class="bar ' + cls + '"><i style="width:' + pctW + '%"></i></div><span class="pct">' + x.correct + '/' + x.total + '</span></div></td>' +
         '<td>' + fmtDur(x.used) + '</td>' +
         '<td>' + fmtTime(x.ts) + '</td>' +
-        '</tr>';
+        '</tr>' +
+        (expandedKey && rowKeyOf(x) === expandedKey ? expandRowHtml(x) : '');
     }).join("");
 
     const sortTh = (k, label) => '<th class="sortable" data-sk="' + k + '">' + label + '<span class="arw">↕</span></th>';
@@ -856,8 +934,28 @@ input,textarea,select,[contenteditable="true"],.allow-select,
       tr.addEventListener("click", ev => {
         // BUG3 修复：点在复选框上时不打开明细
         if(ev.target && ev.target.closest && ev.target.closest("input,button,a")) return;
+        const k = tr.dataset.key || "";
         const idx = Number(tr.dataset.idx);
-        if(!isNaN(idx) && sorted[idx]){ Promise.resolve(showDetail(sorted[idx])).catch(() => {}); }
+        if(!isNaN(idx) && sorted[idx]){
+          const key = k || rowKeyOf(sorted[idx]);
+          expandedKey = (expandedKey === key) ? "" : key;   // 再点一次收起
+          render();
+        }
+      });
+    });
+
+    // 展开区里：点某条记录 → 看该次答题明细
+    document.querySelectorAll(".expand-row .day-rec").forEach(el => {
+      el.addEventListener("click", ev => {
+        ev.stopPropagation();
+        const row = el.closest(".expand-row");
+        if(!row) return;
+        const idx = Number(row.previousElementSibling && row.previousElementSibling.dataset.idx);
+        if(isNaN(idx) || !sorted[idx]) return;
+        const list = dayRecordsOf(sorted[idx]);
+        const i = Number(el.dataset.ri);
+        const rec = list[i];
+        if(rec) Promise.resolve(showDetail(rec)).catch(() => {});
       });
     });
 
