@@ -4102,6 +4102,13 @@ body[data-mode] .modal *{
     if(!r) return;
     const prof = getProfile();
     if(!prof){ askNameThenUpload(); return; }
+    // ★ 白名单校验：姓名必须在 ROSTER 内，避免脏名字进入榜单
+    if(typeof isRosterName === "function" && !isRosterName(prof.name)){
+      setUploadNote("姓名不在名单内，请重新选择", true);
+      toast("姓名不在名单内，请点「改名」重新选择");
+      openRenameDialog();
+      return;
+    }
     // BUG4 修复：秒级时间戳 + 3 位随机，避免同一秒两次提交互相覆盖
     const id = safeId(nowStamp() + String(Math.floor(Math.random() * 900) + 100));
     const body = JSON.stringify({
