@@ -699,6 +699,100 @@ table.no-anim tbody tr .bar i{transition:none !important}
      3) 用目录过滤聚合 → 聚合里已删文件残留会被丢弃
      4) 目录有、聚合无 → 补读该文件
      目录读取失败时（网络问题）才回退到纯聚合，避免整页不可用。 */
+
+  /* 自愈：目录里有文件、但聚合里没有的记录 → 补写进聚合。
+     这样即使上传时聚合同步失败，打开榜单也能自动修好。 */
+  async function healMissingInAggregate(records){
+    try{
+      if(!Array.isArray(records) || !records.length) return 0;
+      // 只处理有 _file 但没有被聚合覆盖的（这里由调用方筛选）
+      let fixed = 0;
+      for(const rec of records){
+        const ok = await addToAggregate(rec);
+        if(ok) fixed++;
+      }
+      return fixed;
+    }catch(e){ return 0; }
+  }
+
+  /* 把一条记录追加进聚合（幂等：同 id 覆盖） */
+  async function addToAggregate(rec){
+    try{
+      const slim = {};
+      const KEYS = ["id","name","cat","acc","correct","total","wrong","unanswered","used","mode","ts","_file"];
+      KEYS.forEach(k => { if(rec[k] !== undefined) slim[k] = rec[k]; });
+      if(!slim._file && slim.id) slim._file = String(slim.id) + ".json";
+
+      let sha = null, list = [];
+      const gr = await fetch(AGG_URL + "?t=" + Date.now(), {cache:"no-store", headers:{
+        "Accept":"application/vnd.github+json",
+        "Authorization":"token " + SCORE_TOKEN
+      }});
+      if(gr.ok){
+        const gj = await gr.json();
+        sha = gj.sha;
+        try{
+          const arr = JSON.parse(decodeURIComponent(escape(atob(String(gj.content || "").replace(/\s/g, "")))));
+          if(Array.isArray(arr)) list = arr;
+        }catch(e){}
+      }
+      // 已有同 id → 说明聚合里有，不用补
+      if(list.some(x => x && String(x.id) === String(slim.id))) return true;
+
+      list = list.filter(x => x && String(x.id) !== String(slim.id));
+      list.push(slim);
+      list.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+
+      for(let attempt = 0; attempt < 4; attempt++){
+        const body = {
+          message: "补写聚合（" + (slim.name || slim.id) + "）" + (attempt ? " 重试" + attempt : ""),
+          content: btoa(unescape(encodeURIComponent(JSON.stringify(list))))
+        };
+        if(sha) body.sha = sha;
+        let wr = null;
+        try{
+          wr = await fetch(AGG_URL, {
+            method: "PUT",
+            headers: {
+              "Authorization": "token " + SCORE_TOKEN,
+              "Accept": "application/vnd.github+json",
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify(body)
+          });
+        }catch(e){
+          await new Promise(r => setTimeout(r, 300 + attempt * 350));
+          continue;
+        }
+        if(wr.ok) return true;
+        if(wr.status === 409 || wr.status === 422 || wr.status >= 500){
+          // 冲突：重读合并
+          try{
+            const rr = await fetch(AGG_URL + "?t=" + Date.now(), {cache:"no-store", headers:{
+              "Accept":"application/vnd.github+json",
+              "Authorization":"token " + SCORE_TOKEN
+            }});
+            if(rr.ok){
+              const rj = await rr.json();
+              sha = rj.sha;
+              const arr2 = JSON.parse(decodeURIComponent(escape(atob(String(rj.content || "").replace(/\s/g, "")))));
+              if(Array.isArray(arr2)){
+                const merged = arr2.filter(x => x && String(x.id) !== String(slim.id));
+                merged.push(slim);
+                merged.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+                list = merged;
+              }
+            }
+          }catch(e){}
+          await new Promise(r => setTimeout(r, 250 + attempt * 300));
+          continue;
+        }
+        return false;
+      }
+      return false;
+    }catch(e){ return false; }
+  }
+
   async function loadFromGithub(){
     let dirNames = null;
     try{
@@ -747,6 +841,14 @@ table.no-anim tbody tr .bar i{transition:none !important}
         }catch(e){ return null; }
       }, 6);
       extra.forEach(o => { if(o && o._file) kept.push(o); });
+
+      // ★ 自愈：这些是「文件有、聚合无」的孤儿，后台补写进聚合，
+      //   这样即使上传时聚合同步失败，下次任何人打开榜单都自动修好。
+      const orphans = extra.filter(o => o && o._file);
+      if(orphans.length){
+        // 不阻塞渲染：延迟后台补写
+        setTimeout(() => { healMissingInAggregate(orphans).catch(() => {}); }, 1200);
+      }
     }
 
     return kept;
@@ -1230,9 +1332,9 @@ table.no-anim tbody tr .bar i{transition:none !important}
           if(tomb.has(String(x._file || ""))) return;
           const k = keyOf(x);
           if(have.has(k)) return;
-          // 本地有、服务器没有：仅当是最近 10 分钟内提交的才保留
+          // 本地有、服务器没有：最近 30 分钟内提交的保留（防止上传后聚合延迟导致丢失）
           const age = Date.now() - (x.ts || 0);
-          if(age >= 0 && age < 10 * 60 * 1000){
+          if(age >= 0 && age < 30 * 60 * 1000){
             freshList.push(x);
             have.add(k);
           }
@@ -1278,6 +1380,8 @@ table.no-anim tbody tr .bar i{transition:none !important}
     const cache = readCache();
     // 首次进入（无缓存）：必须显示加载占位
     const firstLoad = !cache && !all.length;
+    // 首次加载时指纹置空，确保一定会渲染（避免误判"数据没变"）
+    if(firstLoad) shownFingerprint = "";
 
     if(firstLoad){
       $("#rank-list").innerHTML = '<div class="loading">加载中…</div>';
