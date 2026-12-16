@@ -278,6 +278,15 @@ tr.expand-row{animation:slideDown .3s var(--ease-out) both}
 @media (hover:none){
   .stat-card:hover,.day-rec:hover,tbody tr.clickable:hover{transform:none}
 }
+
+/* 静默刷新：不重播入场动画 */
+table.no-anim tbody tr,
+table.no-anim tbody tr .badge,
+table.no-anim tbody tr .bar i,
+table.no-anim tbody tr .bar i::after{
+  animation:none !important;
+}
+table.no-anim tbody tr .bar i{transition:none !important}
 </style>
 </head>
 <body>
@@ -972,7 +981,7 @@ tr.expand-row{animation:slideDown .3s var(--ease-out) both}
     requestAnimationFrame(step);
   }
 
-  function render(){
+  function render(noAnim){
     computeRanks();
     const list = filteredList();
 
@@ -1034,7 +1043,7 @@ tr.expand-row{animation:slideDown .3s var(--ease-out) both}
       ? '<tr><th style="width:32px"><input type="checkbox" id="ck-all-inline" class="ck"></th>' + sortTh("rank","名次") + sortTh("name","姓名") + sortTh("cat","科目") + sortTh("day","日期") + sortTh("acc","正确率") + sortTh("ratio","答题情况") + sortTh("used","用时") + sortTh("ts","提交时间") + '</tr>'
       : '<tr>' + sortTh("rank","名次") + sortTh("name","姓名") + sortTh("cat","科目") + sortTh("day","日期") + sortTh("acc","正确率") + sortTh("ratio","答题情况") + sortTh("used","用时") + sortTh("ts","提交时间") + '</tr>';
 
-    $("#rank-list").innerHTML = '<table><thead>' + head + '</thead><tbody>' + rows + '</tbody></table>';
+    $("#rank-list").innerHTML = '<table class="' + (noAnim ? 'no-anim' : '') + '"><thead>' + head + '</thead><tbody>' + rows + '</tbody></table>';
 
     // 表头排序状态与点击
     document.querySelectorAll("th.sortable").forEach(th => {
@@ -1236,40 +1245,85 @@ tr.expand-row{animation:slideDown .3s var(--ease-out) both}
       }));
     }catch(e){}
   }
-  async function refresh(){
+
+  /* ---------- 数据指纹：判断榜单内容是否真的变了 ---------- */
+  function listFingerprint(list){
+    if(!Array.isArray(list) || !list.length) return "0";
+    const parts = list.map(x =>
+      String(x._file || "") + ":" +
+      String(x.cat || "") + ":" +
+      String(x.name || "") + ":" +
+      String(x.correct ?? "") + ":" +
+      String(x.total ?? "") + ":" +
+      String(x.acc ?? "") + ":" +
+      String(x.used ?? "") + ":" +
+      String(x.ts ?? "") + ":" +
+      String(x.mode || "")
+    );
+    parts.sort();
+    return parts.length + "|" + parts.join(";");
+  }
+
+  /* 当前已渲染的数据指纹（用于比对） */
+  let shownFingerprint = "";
+
+  /* ---------- 静默刷新：后台取数，数据变了才更新前台 ----------
+     opts.silent  = true 时不显示任何加载提示（定时器用）
+     opts.manual  = true 时是用户点了刷新（保留按钮旋转反馈） */
+  async function refresh(opts){
+    const o = opts || {};
+    const silent = !!o.silent;
+    const manual = !!o.manual;
+
     const cache = readCache();
-    if(cache){
+    // 首次进入（无缓存）：必须显示加载占位
+    const firstLoad = !cache && !all.length;
+
+    if(firstLoad){
+      $("#rank-list").innerHTML = '<div class="loading">加载中…</div>';
+    }else if(!silent && !manual && cache){
+      // 有缓存但非静默：显示缓存 + 轻提示
       allRaw = Array.isArray(cache.list) ? cache.list.slice() : [];
       all = dedupeBest(cache.list);
-      render();
-      const age = Math.round((Date.now() - cache.ts) / 1000);
+      render(true);
       const tip = $("#cache-tip");
       if(tip){
+        const age = Math.round((Date.now() - cache.ts) / 1000);
         tip.hidden = false;
         tip.textContent = "显示的是 " + (age < 60 ? "刚刚" : age < 3600 ? Math.round(age/60) + " 分钟前" : Math.round(age/3600) + " 小时前") + " 的缓存，正在更新…";
       }
-    }else{
-      $("#rank-list").innerHTML = '<div class="loading">加载中…</div>';
     }
+
     try{
       const fresh = applyTomb(await loadScores());
+      const fp = listFingerprint(fresh);
+
+      // ★ 数据没变：什么都不做（不重建、不重播动画）
+      if(fp === shownFingerprint){
+        const tip = $("#cache-tip");
+        if(tip) tip.hidden = true;
+        if(manual) toast("已是最新");
+        return;
+      }
+
+      // 数据变了：更新数据并渲染（静默模式不重播动画）
       allRaw = Array.isArray(fresh) ? fresh.slice() : [];
       all = dedupeBest(fresh);
       writeCache(fresh);
-      render();
+      shownFingerprint = fp;
+      render(silent);          // silent=true → 不播入场动画
+
       const tip = $("#cache-tip");
       if(tip) tip.hidden = true;
+      if(manual) toast("已更新");
     }catch(e){
-      if(!cache){
+      if(firstLoad){
         $("#rank-list").innerHTML = '<div class="empty">加载失败，请稍后重试。</div>';
-      }else{
-        // 有缓存：显示缓存（已在 readCache 里过滤黑名单），并明确标注
-        allRaw = Array.isArray(cache.list) ? cache.list.slice() : [];
-        all = dedupeBest(cache.list);
-        render();
+      }else if(!silent){
         const tip = $("#cache-tip");
-        if(tip){ tip.hidden = false; tip.textContent = "网络不可用，显示的是本地缓存（已排除删除的记录）"; }
+        if(tip){ tip.hidden = false; tip.textContent = "网络不可用，显示的是当前榜单"; }
       }
+      // 静默模式下失败：完全无感，不打扰用户
     }
   }
 
@@ -1848,7 +1902,7 @@ tr.expand-row{animation:slideDown .3s var(--ease-out) both}
     const el = e.currentTarget;
     el.classList.add("spinning");
     setTimeout(() => el.classList.remove("spinning"), 720);
-    refresh();
+    refresh({manual: true});   // 不显示 loading，保留当前榜单，取到数据后直接应用
   });
 
   // 明细弹窗关闭（事件委托，兼容动态生成的按钮）
@@ -1894,7 +1948,7 @@ tr.expand-row{animation:slideDown .3s var(--ease-out) both}
     }
   })();
   bindDaySelect();
-  setInterval(refresh, 120000); // 每 2 分钟刷新
+  setInterval(() => { refresh({silent: true}); }, 20000); // 每 20 秒后台静默刷新（不打扰前台）
 })();
 </script>
 </body>
