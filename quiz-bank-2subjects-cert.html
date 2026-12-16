@@ -881,7 +881,16 @@ kbd{
 @media (max-width:640px){
   .home{padding:0 18px 60px}
   .resume{flex-direction:column;align-items:flex-start;gap:10px}
-  .quiz-actions{position:static;padding:14px 0 4px}
+  /* 手机端：翻题栏贴底常驻，选完答案不用下滑就能点「下一题」 */
+  .quiz-actions{
+    position:sticky;bottom:0;
+    margin-top:16px;
+    padding:10px 0 calc(10px + env(safe-area-inset-bottom,0px));
+    background:linear-gradient(to bottom,rgba(243,239,229,.72),rgba(243,239,229,.97) 38%);
+    -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+    border-top:1px solid var(--line-2);
+    z-index:30;
+  }
   #resume-text{white-space:normal;overflow:visible}
   .hero{padding:38px 0 34px}
   .masthead{font-size:10px;letter-spacing:.12em}
@@ -1083,6 +1092,62 @@ body[data-mode] .modal *{
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms !important;animation-iteration-count:1 !important;
     transition-duration:.001ms !important;scroll-behavior:auto !important}
+}
+
+/* ============ 手机端答题界面：翻题栏常驻底部 ============ */
+@media (max-width:640px){
+  /* 主体底部留出翻题栏的高度，内容不会被遮住 */
+  .quiz-main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+  #view-quiz .quiz-main{padding-left:16px;padding-right:16px}
+
+  /* 翻题栏：贴底 + 毛玻璃 + 等高按钮 */
+  .quiz-actions{
+    position:sticky;
+    bottom:0;
+    margin-top:14px;
+    padding:9px 0 calc(9px + env(safe-area-inset-bottom,0px));
+    gap:10px;
+    background:linear-gradient(to bottom,rgba(243,239,229,.70),rgba(243,239,229,.97) 40%);
+    -webkit-backdrop-filter:blur(10px);
+    backdrop-filter:blur(10px);
+    border-top:1px solid var(--line-2);
+    z-index:30;
+  }
+  .quiz-actions .btn{
+    flex:1 1 0;
+    min-width:0;
+    padding:13px 10px;
+    font-size:14px;
+    border-radius:12px;
+    box-shadow:none;
+    white-space:nowrap;
+  }
+  .quiz-actions .btn.ghost{
+    background:rgba(251,248,240,.92);
+    -webkit-backdrop-filter:none;backdrop-filter:none;
+  }
+  .quiz-actions .btn.primary{
+    box-shadow:0 8px 20px -12px rgba(201,69,30,.7);
+  }
+  /* 最后一题的「交卷」按钮同样常驻 */
+  .quiz-actions .btn.is-final{
+    box-shadow:0 0 0 2px var(--accent-soft),0 8px 20px -12px rgba(201,69,30,.7);
+  }
+}
+
+/* 竖屏小机进一步收紧 */
+@media (max-width:420px){
+  .quiz-actions{padding:8px 0 calc(8px + env(safe-area-inset-bottom,0px));gap:8px}
+  .quiz-actions .btn{padding:12px 8px;font-size:13.5px;border-radius:11px}
+  .quiz-main{padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))}
+}
+
+/* 横屏矮屏：压缩上方留白，保证按钮可见 */
+@media (max-height:520px) and (max-width:900px){
+  .quiz-actions{position:sticky;bottom:0;margin-top:10px;
+    padding:7px 0 calc(7px + env(safe-area-inset-bottom,0px))}
+  .quiz-actions .btn{padding:10px 12px;font-size:13px}
+  .quiz-main{padding-bottom:calc(78px + env(safe-area-inset-bottom,0px))}
 }
 </style>
 </head>
