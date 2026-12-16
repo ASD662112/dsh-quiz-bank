@@ -486,9 +486,32 @@ table.no-anim tbody tr .bar i{transition:none !important}
   }
   /* 去重：同一天 + 同一科目 + 同一人 只保留最好一条。
      ★ 必须带日期：否则 245 题的旧记录会盖掉今天 60 题的记录。 */
+
+  /* 统一正确率口径：以 correct/total 为准重算。
+     历史记录里有旧口径（分母用 correct+wrong，未作答不算错）导致 acc 虚高，
+     显示时统一纠正，保证排名公平。 */
+  function fixAcc(x){
+    if(!x) return x;
+    const c = Number(x.correct);
+    const t = Number(x.total);
+    if(isFinite(c) && isFinite(t) && t > 0){
+      const calc = Math.round(c / t * 1000) / 10;
+      if(Math.abs(calc - Number(x.acc || 0)) > 0.6){
+        x.acc = calc;      // 就地纠正
+      }
+    }
+    return x;
+  }
+  function fixAccAll(list){
+    if(!Array.isArray(list)) return list;
+    list.forEach(fixAcc);
+    return list;
+  }
+
   function dedupeBest(list){
     const map = new Map();
     for(const x of list){
+      fixAcc(x);   // 先纠正正确率口径，再参与去重与排序
       const key = String(x.cat || "")
                 + "||" + String(x.name || "匿名").trim().toLowerCase()
                 + "||" + dayKey(x.ts);
