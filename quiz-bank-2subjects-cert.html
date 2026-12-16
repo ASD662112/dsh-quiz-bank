@@ -3709,6 +3709,22 @@ body[data-mode] .modal *{
   function utf8ToB64(s){
     return btoa(unescape(encodeURIComponent(s)));
   }
+
+  /* 校验聚合文件里是否真的包含指定 id（防止并发覆盖导致丢失） */
+  async function verifyAggregateHas(id){
+    try{
+      const r = await fetch(AGG_PATH + "?t=" + Date.now(), {cache:"no-store", headers:{
+        "Accept":"application/vnd.github+json",
+        "Authorization":"token " + SCORE_TOKEN
+      }});
+      if(!r.ok) return false;
+      const j = await r.json();
+      const arr = JSON.parse(b64ToUtf8(j.content));
+      if(!Array.isArray(arr)) return false;
+      return arr.some(x => x && String(x.id) === String(id));
+    }catch(e){ return false; }
+  }
+
   async function updateAggregate(entry){
     try{
       // 1) 读当前聚合文件（含 sha）
@@ -3733,7 +3749,7 @@ body[data-mode] .modal *{
       list.push(slim);
       list.sort((a, b) => (b.ts || 0) - (a.ts || 0));
       // 3) 写回（409/422 = 别人同时写过；网络错误也重试，最多 6 次）
-      for(let attempt = 0; attempt < 6; attempt++){
+      for(let attempt = 0; attempt < 8; attempt++){
         const body = {
           message: "更新成绩聚合摘要 " + entry.id + (attempt ? " (重试" + attempt + ")" : ""),
           content: utf8ToB64(JSON.stringify(list))
@@ -3755,7 +3771,31 @@ body[data-mode] .modal *{
           await new Promise(res => setTimeout(res, 300 + attempt * 400));
           continue;
         }
-        if(wr.ok) return true;
+        if(wr.ok){
+          // 写回成功后再确认一次内容里确实有这条（防并发覆盖）
+          const has = await verifyAggregateHas(entry.id);
+          if(has) return true;
+          // 内容里没有 → 重读合并再写
+          const vr = await fetch(AGG_PATH + "?t=" + Date.now(), {cache:"no-store", headers:{
+            "Accept":"application/vnd.github+json",
+            "Authorization":"token " + SCORE_TOKEN
+          }});
+          if(vr.ok){
+            const vj = await vr.json();
+            sha = vj.sha;
+            try{
+              const arr3 = JSON.parse(b64ToUtf8(vj.content));
+              if(Array.isArray(arr3)){
+                const m2 = arr3.filter(x => x && x.id !== entry.id);
+                m2.push(slim);
+                m2.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+                list = m2;
+              }
+            }catch(e){}
+          }
+          await new Promise(res => setTimeout(res, 250 + attempt * 300));
+          continue;
+        }
         if(wr.status !== 409 && wr.status !== 422){
           // 非冲突类错误（如 5xx）也重试几次
           if(wr.status >= 500){
@@ -4042,8 +4082,16 @@ body[data-mode] .modal *{
           wrong: r.wrong, unanswered: r.unanswered,
           used: r.used, mode: r.kind, ts: Date.now(), _file: file
         };
-        const aggOk = await updateAggregate(aggEntry);
-        // 聚合没写成功 → 记入待同步队列，下次打开页面自动补
+        let aggOk = await updateAggregate(aggEntry);
+        // ★ 上传后校验：聚合里必须真的出现这条，否则再试一次
+        if(aggOk){
+          const verified = await verifyAggregateHas(id);
+          if(!verified){
+            // 聚合写回成功但内容没包含（并发覆盖）→ 再写一次
+            aggOk = await updateAggregate(aggEntry);
+          }
+        }
+        // 聚合没写成功 → 记入待同步队列（下次打开页面自动补）
         if(aggOk){ removePending(id); } else { addPending(aggEntry); }
         // 方案 5：本机立刻可见，无需等榜单刷新
         try{
