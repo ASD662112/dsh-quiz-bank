@@ -113,6 +113,129 @@ input,textarea,select,[contenteditable="true"],.allow-select,
 .sd-q,.sd-a,.score-detail .sd-item,.sb-table td,.modal-card p,.modal-card h3{
   -webkit-user-select:text;-moz-user-select:text;-ms-user-select:text;user-select:text;
 }
+
+/* ================= 动画系统 ================= */
+:root{
+  --ease-out:cubic-bezier(.22,1,.36,1);
+  --ease-spring:cubic-bezier(.34,1.56,.64,1);
+  --dur:.32s;
+}
+
+/* 1) 入场：整页淡入上浮 */
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes riseIn{from{opacity:0;transform:translateY(22px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes popIn{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+@keyframes slideDown{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+@keyframes shimmer{0%{background-position:-320px 0}100%{background-position:320px 0}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulseSoft{0%,100%{opacity:1}50%{opacity:.55}}
+
+.wrap{animation:fadeUp .45s var(--ease-out) both}
+.head{animation:fadeUp .5s var(--ease-out) both}
+
+/* 统计卡片依次浮现 */
+.stat-card{animation:riseIn .5s var(--ease-out) both;transition:transform var(--dur) var(--ease-out),box-shadow var(--dur) var(--ease-out)}
+.stat-card:nth-child(1){animation-delay:.04s}
+.stat-card:nth-child(2){animation-delay:.09s}
+.stat-card:nth-child(3){animation-delay:.14s}
+.stat-card:nth-child(4){animation-delay:.19s}
+.stat-card:nth-child(5){animation-delay:.24s}
+.stat-card:hover{transform:translateY(-3px);box-shadow:0 10px 24px -14px rgba(23,24,28,.4)}
+
+/* 主面板 */
+.panel,.board,.card{animation:riseIn .55s var(--ease-out) both;animation-delay:.1s}
+
+/* 2) 工具栏 / 筛选片 */
+.chip,.sort,.search,.btn{transition:background var(--dur) var(--ease-out),border-color var(--dur) var(--ease-out),
+  color var(--dur) var(--ease-out),transform .12s var(--ease-spring),box-shadow var(--dur) var(--ease-out)}
+.chip:hover{border-color:var(--accent);color:var(--accent)}
+.chip:active,.btn:active{transform:scale(.955)}
+.btn:hover{border-color:var(--accent);color:var(--accent);box-shadow:0 6px 16px -10px rgba(201,69,30,.5)}
+.sort:hover,.search:hover{border-color:var(--accent)}
+.sort:focus,.search:focus,.date-in:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+
+/* 3) 表格：行依次滑入 */
+@keyframes rowIn{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:none}}
+tbody tr{animation:rowIn .38s var(--ease-out) both}
+tbody tr:nth-child(1){animation-delay:.02s}
+tbody tr:nth-child(2){animation-delay:.04s}
+tbody tr:nth-child(3){animation-delay:.06s}
+tbody tr:nth-child(4){animation-delay:.08s}
+tbody tr:nth-child(5){animation-delay:.10s}
+tbody tr:nth-child(6){animation-delay:.12s}
+tbody tr:nth-child(7){animation-delay:.14s}
+tbody tr:nth-child(8){animation-delay:.16s}
+tbody tr:nth-child(9){animation-delay:.18s}
+tbody tr:nth-child(10){animation-delay:.20s}
+tbody tr:nth-child(n+11){animation-delay:.22s}
+
+/* 行悬停抬升 */
+tbody tr.clickable{transition:background var(--dur) var(--ease-out),box-shadow var(--dur) var(--ease-out)}
+tbody tr.clickable:hover{background:var(--paper-2)}
+tbody tr.clickable:hover td{box-shadow:inset 0 1px 0 var(--line-2),inset 0 -1px 0 var(--line-2)}
+tbody tr.clickable:active{transform:scale(.998)}
+
+/* 表头排序箭头 */
+th.sortable .arw{display:inline-block;transition:transform .22s var(--ease-spring),color var(--dur) var(--ease-out);opacity:.6}
+th.sortable:hover .arw{opacity:1;transform:translateY(-1px)}
+th.sortable.on .arw{opacity:1;color:var(--accent);transform:scale(1.15)}
+
+/* 4) 正确率进度条：生长 + 微光 */
+.bar i{transition:width .6s var(--ease-out);position:relative;overflow:hidden}
+.bar i::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.45),transparent);
+  transform:translateX(-100%);animation:barShine 1.6s var(--ease-out) .35s 1}
+@keyframes barShine{to{transform:translateX(100%)}}
+
+/* 徽章弹入 */
+.badge{animation:popIn .34s var(--ease-spring) both;animation-delay:.18s}
+
+/* 5) 展开区：滑下 + 记录依次浮现 */
+tr.expand-row{animation:slideDown .3s var(--ease-out) both}
+.expand-box{animation:fadeIn .28s var(--ease-out) both}
+.day-rec{animation:riseIn .34s var(--ease-out) both;transition:border-color var(--dur) var(--ease-out),
+  background var(--dur) var(--ease-out),transform .16s var(--ease-spring),box-shadow var(--dur) var(--ease-out)}
+.day-rec:nth-child(1){animation-delay:.03s}
+.day-rec:nth-child(2){animation-delay:.06s}
+.day-rec:nth-child(3){animation-delay:.09s}
+.day-rec:nth-child(4){animation-delay:.12s}
+.day-rec:nth-child(5){animation-delay:.15s}
+.day-rec:nth-child(n+6){animation-delay:.18s}
+.day-rec:hover{transform:translateX(3px);box-shadow:0 8px 20px -14px rgba(23,24,28,.5)}
+.day-rec:active{transform:translateX(3px) scale(.99)}
+
+/* 6) 弹窗：遮罩淡入 + 卡片缩放上浮 */
+.modal.show{animation:fadeIn .22s var(--ease-out) both}
+.modal.show .modal-card{animation:popIn .34s var(--ease-spring) both}
+.modal-card{transition:transform var(--dur) var(--ease-out)}
+
+/* 7) Toast 上滑 */
+.toast{transition:opacity .28s var(--ease-out),transform .28s var(--ease-spring)}
+.toast{transform:translateX(-50%) translateY(12px)}
+.toast.show{transform:translateX(-50%) translateY(0)}
+
+/* 8) 加载态：微光骨架 */
+.loading{position:relative;color:transparent !important;border-radius:8px;
+  background:linear-gradient(90deg,var(--line-2) 25%,var(--paper-3) 50%,var(--line-2) 75%);
+  background-size:640px 100%;animation:shimmer 1.25s linear infinite;min-height:18px}
+.refresh:active .ico,.refresh.spinning{animation:spin .7s linear infinite}
+
+/* 空态淡入 */
+.empty,.empty-note{animation:fadeIn .4s var(--ease-out) both}
+
+/* 数字滚动（JS 用，仅做过渡） */
+.stat-card b{transition:color var(--dur) var(--ease-out)}
+
+/* 尊重「减少动态效果」系统设置 */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms !important;animation-iteration-count:1 !important;
+    transition-duration:.001ms !important;scroll-behavior:auto !important}
+}
+
+/* 触屏不做过重悬停位移 */
+@media (hover:none){
+  .stat-card:hover,.day-rec:hover,tbody tr.clickable:hover{transform:none}
+}
 </style>
 </head>
 <body>
@@ -553,18 +676,41 @@ input,textarea,select,[contenteditable="true"],.allow-select,
     });
   }
 
+
+  /* 统计数字滚动计数（提升质感） */
+  function animateCount(el, to, suffix){
+    if(!el) return;
+    const prev = el.dataset.cv ? Number(el.dataset.cv) : null;
+    const target = Number(to);
+    if(!isFinite(target)){ el.textContent = to; return; }
+    el.dataset.cv = String(target);
+    const from = (prev === null || !isFinite(prev)) ? 0 : prev;
+    if(from === target){ el.textContent = target + (suffix || ""); return; }
+    const dur = 520;
+    const t0 = performance.now();
+    const ease = t => 1 - Math.pow(1 - t, 3);
+    function step(now){
+      const p = Math.min(1, (now - t0) / dur);
+      const v = from + (target - from) * ease(p);
+      el.textContent = (Math.abs(target) < 10 ? Math.round(v * 10) / 10 : Math.round(v)) + (suffix || "");
+      if(p < 1) requestAnimationFrame(step);
+      else el.textContent = to + (suffix || "");
+    }
+    requestAnimationFrame(step);
+  }
+
   function render(){
     computeRanks();
     const list = filteredList();
 
-    $("#st-count").textContent = list.length || "0";
+    animateCount($("#st-count"), list.length || 0, "");
     if(list.length){
       const accs = list.map(x => x.acc).filter(v => typeof v === "number");
       const avg = accs.length ? Math.round(accs.reduce((a,b)=>a+b,0) / accs.length * 10) / 10 : 0;
       const best = Math.max.apply(null, accs);
       const latest = Math.max.apply(null, list.map(x => x.ts || 0));
-      $("#st-avg").textContent = avg + "%";
-      $("#st-best").textContent = best + "%";
+      animateCount($("#st-avg"), avg, "%");
+      animateCount($("#st-best"), best, "%");
       $("#st-latest").textContent = fmtTime(latest);
     }else{
       $("#st-avg").textContent = "–";
@@ -765,7 +911,12 @@ input,textarea,select,[contenteditable="true"],.allow-select,
   });
   $("#sb-q").addEventListener("input", e => { filter.q = e.target.value.trim(); render(); });
 
-  $("#btn-refresh").addEventListener("click", refresh);
+  $("#btn-refresh").addEventListener("click", e => {
+    const el = e.currentTarget;
+    el.classList.add("spinning");
+    setTimeout(() => el.classList.remove("spinning"), 720);
+    refresh();
+  });
   $("#modal").addEventListener("click", e => {
     if(e.target.closest("[data-close-modal]")) $("#modal").classList.remove("show");
   });
